@@ -944,7 +944,7 @@ private val filterNames = mapOf(
     "ddns" to "Dynamic DNS", "filehost" to "File Hosting", "gambling" to "Gambling", "games" to "Games",
     "gov" to "Government", "iot" to "IoT Telemetry", "malware" to "Malware", "ip_malware" to "Malware (Balanced)",
     "nrd" to "New Domains", "typo" to "Phishing", "social" to "Social", "torrents" to "Torrents",
-    "urlshort" to "URL Shorteners", "dnsvpn" to "VPN & DNS",
+    "urlshort" to "URL Shorteners", "dnsvpn" to "VPN & DNS", "weapons" to "Weapons",
 )
 
 @Composable

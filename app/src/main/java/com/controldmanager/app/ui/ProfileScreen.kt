@@ -329,6 +329,7 @@ fun filterIcon(pk: String, name: String = ""): ImageVector = when {
     pk.startsWith("torrent") -> Solar.Download
     pk.startsWith("urlshort") -> Solar.Link
     pk.startsWith("dnsvpn") -> Solar.ShieldNetwork
+    pk.startsWith("weapon") || name.contains("Weapon", true) -> Solar.Gun
     else -> Solar.Filter
 }
 
