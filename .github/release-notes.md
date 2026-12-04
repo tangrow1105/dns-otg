@@ -7,6 +7,7 @@
 ### Improved
 - Text on coloured buttons uses dark or white, whichever is easier to read
 - The filter preview's Cancel and confirm buttons match the rest of the app's dialogs
+- The new Weapons filter has its own pistol icon
 
 Thanks to @XBadFellaX for the appearance options and Copy / Move!
 
