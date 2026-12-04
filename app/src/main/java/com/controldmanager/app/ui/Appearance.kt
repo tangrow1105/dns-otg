@@ -209,7 +209,7 @@ private fun AppearancePreview() {
         listOf("United States" to 1f, "Germany" to 0.55f).forEach { (name, share) ->
             Box(Modifier.fillMaxWidth().padding(vertical = 2.dp).height(34.dp)) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(share).clip(cdShape(4)).background(Palette.Teal.copy(alpha = 0.16f + 0.08f * Palette.t)))
-                Text(name, Modifier.align(Alignment.CenterStart).padding(horizontal = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                Text(name, Modifier.align(Alignment.CenterStart).padding(horizontal = 8.dp), style = MaterialTheme.typography.bodyMedium, color = Palette.Text)
             }
         }
     }
