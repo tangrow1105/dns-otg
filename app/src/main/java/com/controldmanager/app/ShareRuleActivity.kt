@@ -61,6 +61,7 @@ class ShareRuleActivity : ComponentActivity() {
         // On the app's scope, so a save that is still running when this screen closes is not cancelled.
         val runner = Runner(AppToast.scope) { message -> toast(message) }
 
+        frostBehind()
         setContent {
             CdTheme {
                 // The app's own glass dialogs, here too: the panel is the same tinted glass as inside the app, and on
@@ -85,6 +86,29 @@ class ShareRuleActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Blurs the app behind (the one that shared) on Android 12+. The theme asks for it too, but it's set here as well so
+     * it follows the system switch live: phones without cross-window blur (many Samsung models), battery saver or the
+     * "reduce blur" setting get a darker dim instead, so the panel still stands out from the page behind.
+     */
+    private fun frostBehind() {
+        if (android.os.Build.VERSION.SDK_INT < 31) return
+        val w = window
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND or android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        val apply = { blur: Boolean ->
+            w.attributes = w.attributes.apply {
+                blurBehindRadius = if (blur) (28 * resources.displayMetrics.density).toInt() else 0
+                dimAmount = if (blur) 0.25f else 0.6f
+            }
+        }
+        apply(windowManager.isCrossWindowBlurEnabled)
+        val listener = java.util.function.Consumer<Boolean> { apply(it) }
+        w.decorView.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: android.view.View) = windowManager.addCrossWindowBlurEnabledListener(listener)
+            override fun onViewDetachedFromWindow(v: android.view.View) = windowManager.removeCrossWindowBlurEnabledListener(listener)
+        })
     }
 
     private fun toast(text: String) = Toast.makeText(applicationContext, text, Toast.LENGTH_SHORT).show()

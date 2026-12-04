@@ -48,6 +48,7 @@ import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
+import androidx.glance.layout.RowScope
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
@@ -398,9 +399,7 @@ private fun WidgetContent(context: Context, cfg: WidgetConfig, stats: WidgetStat
                         val redirect = if (size.width >= 320.dp) "Redirect" else "Redir."
                         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Legend("●", compact(stats.blocked), "Block", c.red, c)
-                            Spacer(GlanceModifier.width(8.dp))
                             Legend("●", compact(stats.bypassed), "Allow", c.green, c)
-                            Spacer(GlanceModifier.width(8.dp))
                             Legend("●", compact(stats.redirected), redirect, c.orange, c)
                         }
                     } else Spacer(GlanceModifier.defaultWeight())
@@ -455,11 +454,16 @@ private fun Headline(cfg: WidgetConfig, s: WidgetStats, c: WidgetColors) {
     }
 }
 
+/**
+ * One legend item, an equal share of the row. The number and its word are one text, so a launcher that runs short of
+ * room shortens the item instead of dropping the word (separate texts lost their labels on some phones).
+ */
 @Composable
-private fun Legend(dot: String, value: String, label: String?, color: ColorProvider, c: WidgetColors) {
-    Text(dot, style = TextStyle(color = color, fontSize = 9.sp))
-    Text(" $value", style = TextStyle(color = c.text, fontSize = 11.sp, fontWeight = FontWeight.Medium))
-    label?.let { Text(" $it", style = TextStyle(color = c.muted, fontSize = 10.sp), maxLines = 1) }
+private fun RowScope.Legend(dot: String, value: String, label: String, color: ColorProvider, c: WidgetColors) {
+    Row(GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+        Text(dot, style = TextStyle(color = color, fontSize = 9.sp))
+        Text(" $value $label", style = TextStyle(color = c.text, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+    }
 }
 
 internal fun share(part: Long, whole: Long): String {
