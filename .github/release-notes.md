@@ -3,6 +3,7 @@
 ### New
 - **Appearance options** in Preferences: a Navy, Graphite or Black background (Black suits OLED screens), 10 accent colours and a corner radius slider, with a live preview and Reset to default. Blocked, Bypassed and Redirected keep their own colours, so actions stay easy to tell apart.
 - **Copy to / Move to for rules:** a rule's menu can copy it to another profile, or move it to another folder or profile
+- **Preview for 3rd party filters:** see what turning a list like HaGeZi or OISD on or off would have done to your traffic, before you apply it
 
 ### Improved
 - Text on coloured buttons uses dark or white, whichever is easier to read

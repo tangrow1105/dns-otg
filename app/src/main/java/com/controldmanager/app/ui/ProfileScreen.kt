@@ -276,9 +276,17 @@ private fun ExternalFilters(pid: String) {
     val session = LocalSession.current
     val runner = rememberRunner()
     val loader = rememberLoader(pid) { session.api.externalFilters(pid) }
+    // 3rd party lists preview the same way as native filters, by their x- id.
+    val previewable = rememberLoader(pid) { runCatching { session.api.previewableFilters(session.analyticsRegion(null)) }.getOrDefault(emptySet()) }
+    var previewing by remember { mutableStateOf<Filter?>(null) }
     val search = rememberBottomSearch()
     val q = search.query
     BottomSearch(search, "Search 3rd party filters", collapsed = true)
+
+    fun set(f: Filter, on: Boolean) = runner.run {
+        session.api.setFilter(pid, f.pk, on)
+        loader.data = loader.data?.map { if (it.pk == f.pk) it.copy(status = if (on) 1 else 0) else it }
+    }
 
     LoaderBox(loader) { filters ->
         val list = filters.filter { q.isBlank() || it.name.contains(q, true) }.sortedByDescending { it.enabled }
@@ -294,17 +302,16 @@ private fun ExternalFilters(pid: String) {
                                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        CdSwitch(f.enabled, { on ->
-                            runner.run {
-                                session.api.setFilter(pid, f.pk, on)
-                                loader.data = loader.data?.map { if (it.pk == f.pk) it.copy(status = if (on) 1 else 0) else it }
-                            }
-                        }, busy = runner.busy)
+                        if (canPreview(f, previewable.data.orEmpty())) IconButton(onClick = { previewing = f }, Modifier.size(36.dp)) {
+                            Icon(Solar.MagnifierCheck, "Preview ${f.name} filter change", Modifier.size(20.dp), tint = Palette.Muted)
+                        }
+                        CdSwitch(f.enabled, { set(f, it) }, busy = runner.busy)
                     }
                 }
             }
         }
     }
+    previewing?.let { f -> FilterPreviewSheet(pid, f, onDismiss = { previewing = null }) { on, _ -> set(f, on) } }
 }
 
 /** Icon for a native filter (mode ids like ads_medium share their parent's icon); the name catches ids we don't know. */
