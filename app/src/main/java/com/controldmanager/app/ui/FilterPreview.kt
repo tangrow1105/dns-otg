@@ -135,7 +135,8 @@ internal fun FilterPreviewSheet(pid: String, f: Filter, onDismiss: () -> Unit, o
                 r == null -> Text(result.error ?: "", color = Palette.Red, style = MaterialTheme.typography.bodySmall)
                 r.actual == 0L -> Text("No recorded traffic in this period. Previews use endpoints with Full Analytics.", color = Palette.Muted, style = MaterialTheme.typography.bodySmall)
                 else -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Both boxes as tall as the taller one (a long label wraps to two lines).
+                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatBox(if (good) "Would have been allowed" else "Would have been blocked", "~${"%,d".format(r.impact)}", if (good) Palette.Teal else Palette.Red, Modifier.weight(1f))
                         val share = r.impact * 100.0 / r.actual
                         StatBox("Share of traffic", if (share > 0 && share < 0.1) "<0.1%" else "%.1f%%".format(share), Palette.Text, Modifier.weight(1f))
@@ -193,7 +194,7 @@ private fun StatePill(text: String, color: Color) {
 
 @Composable
 private fun StatBox(label: String, value: String, color: Color, modifier: Modifier) {
-    Column(modifier.clip(CdShape).background(Palette.CardHigh).padding(12.dp)) {
+    Column(modifier.fillMaxHeight().clip(CdShape).background(Palette.CardHigh).padding(12.dp)) {
         Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.Muted, maxLines = 2)
         Spacer(Modifier.height(4.dp))
         Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color)
