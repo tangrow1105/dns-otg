@@ -336,7 +336,7 @@ fun filterIcon(pk: String, name: String = ""): ImageVector = when {
 /** Icon for a profile option, by its id. */
 private fun optionIcon(pk: String): ImageVector = when {
     pk == "ai_malware" -> Solar.ShieldStar
-    pk.contains("attack") -> Solar.ShieldWarning
+    pk.contains("attack") -> Solar.ShieldSwap
     pk.contains("rfc1918") -> Solar.HomeWifi
     pk.contains("dnssec") -> Solar.LockUnlocked
     pk.startsWith("ttl") -> Solar.Stopwatch
