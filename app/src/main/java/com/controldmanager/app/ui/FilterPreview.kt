@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.controldmanager.app.api.ApiException
 import com.controldmanager.app.api.Filter
 import com.controldmanager.app.api.FilterChange
@@ -165,12 +166,18 @@ internal fun FilterPreviewSheet(pid: String, f: Filter, onDismiss: () -> Unit, o
             !targetOn -> "Unblock"
             else -> "Switch to ${target?.title}"
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        // Cancel | Apply, the same plain bold text buttons with a divider as the app's dialogs.
+        MaterialTheme(
+            colorScheme = MaterialTheme.colorScheme.copy(primary = Palette.Text),
+            typography = MaterialTheme.typography.copy(labelLarge = androidx.compose.ui.text.TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)),
         ) {
-            CdButton("Cancel", onDismiss, Modifier.weight(1f))
-            CdButton(apply, { onApply(targetOn, target); onDismiss() }, Modifier.weight(1f), enabled = change != null, tint = Palette.Teal)
+            Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { TextButton(onClick = onDismiss) { Text("Cancel") } }
+                Box(Modifier.width(1.dp).height(22.dp).background(Palette.Ink.copy(alpha = 0.18f)))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = { onApply(targetOn, target); onDismiss() }, enabled = change != null) { Text(apply) }
+                }
+            }
         }
     }
     if (picking) PickerDialog("Period", previewRanges, label = { it.first }, selected = { it == range }, onDismiss = { picking = false }) { range = it }
