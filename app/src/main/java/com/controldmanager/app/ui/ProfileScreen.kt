@@ -52,6 +52,7 @@ private fun ProfileTabs(selected: Int, counts: List<Int?>, onSelect: (Int) -> Un
 
 @Composable
 fun ProfileScreen(nav: NavHostController, id: String) {
+    val leave = rememberLeave(nav)
     val session = LocalSession.current
     val runner = rememberRunner()
     val profile = rememberLoader(id) {
@@ -127,7 +128,7 @@ fun ProfileScreen(nav: NavHostController, id: String) {
             busy = runner.busy,
             onDismiss = { dialog = null },
         ) {
-            runner.run("Profile deleted", onDone = { dialog = null; nav.popBackStack() }) { session.api.deleteProfile(id) }
+            runner.run("Profile deleted", onDone = { dialog = null; leave() }) { session.api.deleteProfile(id) }
         }
     }
 }

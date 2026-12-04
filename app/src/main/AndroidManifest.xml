@@ -18,6 +18,12 @@
             android:name=".MainActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
+            <!-- Opens as a roomy window on Googlebook / ChromeOS and desktop mode, and can't be squeezed below phone size. -->
+            <layout
+                android:defaultWidth="1100dp"
+                android:defaultHeight="720dp"
+                android:minWidth="360dp"
+                android:minHeight="480dp" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

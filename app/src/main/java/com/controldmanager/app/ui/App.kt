@@ -131,6 +131,31 @@ private fun MainScaffold(onLogout: () -> Unit) {
     }
     val onTab = tabs.any { it.route == route }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // Tablet and desktop windows: the tabs move to a rail on the left (see Adaptive.kt).
+    val windowWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+    val layout = WindowLayout.of(windowWidth)
+    val rail = layout.rail
+    fun goTab(r: String) = nav.navigate(r) {
+        popUpTo(nav.graph.startDestinationId) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+    // Hardware keyboard: Ctrl+1 to 4 switch tabs, Ctrl+N is the screen's +, Ctrl+F searches.
+    DisposableEffect(nav) {
+        KeyShortcuts.handler = { e ->
+            if (e.action != android.view.KeyEvent.ACTION_DOWN || !e.isCtrlPressed) false
+            else when (e.keyCode) {
+                in android.view.KeyEvent.KEYCODE_1..android.view.KeyEvent.KEYCODE_4 -> { goTab(tabs[e.keyCode - android.view.KeyEvent.KEYCODE_1].route); true }
+                android.view.KeyEvent.KEYCODE_N -> {
+                    val f = searchHost.active?.action ?: nav.currentBackStackEntry?.destination?.route?.let { fabState.fabs[it] }
+                    f?.onClick?.invoke(); f != null
+                }
+                android.view.KeyEvent.KEYCODE_F -> { searchHost.active?.state?.let { it.open = true; true } ?: false }
+                else -> false
+            }
+        }
+        onDispose { KeyShortcuts.handler = null }
+    }
 
     // Tab screens draw under a floating pill nav; they leave LocalBottomBarSpace free at the end of their lists.
     CompositionLocalProvider(
@@ -141,7 +166,8 @@ private fun MainScaffold(onLogout: () -> Unit) {
         LocalActionBarHost provides actionBarHost,
         LocalSearchHost provides searchHost,
         LocalDialogHost provides dialogHost,
-        LocalBottomBarSpace provides if (onTab) FloatingNavHeight + navInset else 0.dp,
+        LocalBottomBarSpace provides if (onTab && !rail) FloatingNavHeight + navInset else 0.dp,
+        LocalWindowLayout provides layout,
     ) {
     // A widget was tapped: go to Analytics, which then shows Statistics for the widget's range.
     LaunchedEffect(OpenRequest.statsRange) {
@@ -154,10 +180,10 @@ private fun MainScaffold(onLogout: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Palette.Bg)) {
         // Screens end above the keyboard, so the field being typed in scrolls into view instead of hiding under it.
         NavHost(nav, startDestination = "profiles", modifier = Modifier.fillMaxSize().imePadding().hazeSource(haze)) {
-            composable("profiles") { ProfilesScreen(nav) }
-            composable("endpoints") { EndpointsScreen(nav) }
-            composable("analytics") { AnalyticsScreen(nav) }
-            composable("account") { AccountScreen(nav, onLogout) }
+            composable("profiles") { TabPage(rail) { if (layout.twoPane) ProfilesTwoPane(nav) else ProfilesScreen(nav) } }
+            composable("endpoints") { TabPage(rail) { EndpointsScreen(nav) } }
+            composable("analytics") { TabPage(rail) { AnalyticsScreen(nav) } }
+            composable("account") { TabPage(rail) { AccountScreen(nav, onLogout) } }
             composable("billing") { BillingScreen(nav) }
             composable("domain-test") { DomainTestScreen(nav) }
             composable("network") { NetworkScreen(nav) }
@@ -183,7 +209,7 @@ private fun MainScaffold(onLogout: () -> Unit) {
         }
         // Fade under the floating bars (nav bar, action bar, search) so content scrolls away beneath them.
         val scrimAlpha by androidx.compose.animation.core.animateFloatAsState(
-            if (onTab || actionBarHost.bars.isNotEmpty() || searchHost.active != null) 1f else 0f, androidx.compose.animation.core.tween(220), label = "bottomScrim",
+            if ((onTab && !rail) || actionBarHost.bars.isNotEmpty() || searchHost.active != null) 1f else 0f, androidx.compose.animation.core.tween(220), label = "bottomScrim",
         )
         if (scrimAlpha > 0f) Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -196,16 +222,11 @@ private fun MainScaffold(onLogout: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // The floating search bar takes the nav bar's place while open.
-            if (onTab && !(searchHost.expanded && searchHost.active?.collapsed == false)) FloatingNavBar(tabs, route, route?.let { fabState.fabs[it] }, haze) { r ->
-                nav.navigate(r) {
-                    popUpTo(nav.graph.startDestinationId) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }
+            if (onTab && !rail && !(searchHost.expanded && searchHost.active?.collapsed == false)) FloatingNavBar(tabs, route, route?.let { fabState.fabs[it] }, haze) { goTab(it) }
         }
-        ActionBarOverlay(actionBarHost, haze, hidden = onTab || searchHost.expanded)
-        SearchOverlay(searchHost, haze, onTab = onTab)
+        if (onTab && rail) Box(Modifier.align(Alignment.CenterStart)) { NavRail(tabs, route, route?.let { fabState.fabs[it] }, haze) { goTab(it) } }
+        ActionBarOverlay(actionBarHost, haze, hidden = (onTab && !rail) || searchHost.expanded)
+        SearchOverlay(searchHost, haze, onTab = onTab && !rail)
         SheetOverlay(sheetHost, haze)
         MenuOverlay(menuHost, haze)
         DialogOverlay(dialogHost, haze)
@@ -213,7 +234,7 @@ private fun MainScaffold(onLogout: () -> Unit) {
         // otherwise just above the bottom bar (nav bar or the floating action/search bar).
         val coveredBottom = dialogHost.dialogs.isNotEmpty() || sheetHost.sheet != null
         val barAbove = when {
-            onTab && !searchHost.expanded -> FloatingNavHeight
+            onTab && !rail && !searchHost.expanded -> FloatingNavHeight
             actionBarHost.bars.isNotEmpty() || searchHost.active != null -> 74.dp
             else -> 0.dp
         }
@@ -228,6 +249,12 @@ private fun MainScaffold(onLogout: () -> Unit) {
     }
 }
 
+/** A tab's screen; with the rail showing it starts to the right of it. */
+@Composable
+private fun TabPage(rail: Boolean, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(start = if (rail) RailSpace else 0.dp)) { content() }
+}
+
 @Composable
 fun BackTopBar(nav: NavHostController, title: String, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(
@@ -238,7 +265,8 @@ fun BackTopBar(nav: NavHostController, title: String, subtitle: String? = null, 
             }
         },
         // A second tap while the screen slides away would pop the screen under it too, down to an empty app.
-        navigationIcon = { IconButton(onClick = { if (nav.previousBackStackEntry != null) nav.popBackStack() }) { Icon(Solar.ArrowBack, "Back") } },
+        // Beside the list on a wide window there's nothing to go back to: the list is already in view.
+        navigationIcon = { if (!LocalInPane.current) IconButton(onClick = { if (nav.previousBackStackEntry != null) nav.popBackStack() }) { Icon(Solar.ArrowBack, "Back") } },
         actions = actions,
         colors = cdTopBarColors(),
     )

@@ -32,6 +32,8 @@ private const val SORT_UPDATED = "updated"
 
 @Composable
 fun ProfilesScreen(nav: NavHostController) {
+    // On a wide window the profile opens beside the list instead of on its own screen.
+    val pane = LocalDetailPane.current
     val session = LocalSession.current
     val ctx = LocalContext.current
     val runner = rememberRunner()
@@ -41,6 +43,8 @@ fun ProfilesScreen(nav: NavHostController) {
         profiles to devices
     }
     LiveRefresh(loader)
+    // Beside an open profile: reload once it closes (it may have been deleted).
+    LaunchedEffect(pane?.closed) { if ((pane?.closed ?: 0) > 0) loader.reload() }
     val loaded = loader.data != null
     val current = rememberLoader(loaded) {
         loader.data?.second?.let { session.currentEndpointId(ctx, it) }
@@ -122,7 +126,8 @@ fun ProfilesScreen(nav: NavHostController) {
                     ProfileCard(
                         p, endpoints, currentDevice,
                         onOpenEndpoint = { nav.navigate("resolvers/${it.pk}") },
-                    ) { nav.navigate("profile/${p.pk}") }
+                        selected = pane?.selected == p.pk,
+                    ) { if (pane != null) pane.open(p.pk) else nav.navigate("profile/${p.pk}") }
                 }
             }
         }
@@ -252,13 +257,18 @@ private fun ProfileCard(
     endpoints: List<Device>,
     currentDevice: Device?,
     onOpenEndpoint: (Device) -> Unit,
+    selected: Boolean = false,
     onClick: () -> Unit,
 ) {
     val isCurrent = currentDevice != null && (currentDevice.profile?.pk == p.pk || currentDevice.profile2?.pk == p.pk)
     var showEndpoints by remember { mutableStateOf(false) }
     CdCard(
         Modifier.fillMaxWidth().then(
-            if (isCurrent) Modifier.border(1.5.dp, Palette.Teal, CdShape) else Modifier
+            when {
+                isCurrent -> Modifier.border(if (selected) 3.dp else 1.5.dp, Palette.Teal, CdShape)
+                selected -> Modifier.border(2.dp, Palette.Text.copy(alpha = 0.5f), CdShape)
+                else -> Modifier
+            }
         ),
         onClick = onClick,
     ) {

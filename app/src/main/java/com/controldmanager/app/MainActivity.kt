@@ -23,6 +23,16 @@ class MainActivity : ComponentActivity() {
         setContent { CdApp() }
     }
 
+    /** Keyboard shortcuts (see KeyShortcuts); Esc goes back like the Back gesture when nothing else used it. */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (com.controldmanager.app.ui.KeyShortcuts.handler?.invoke(event) == true) return true
+        if (super.dispatchKeyEvent(event)) return true
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE && event.action == android.view.KeyEvent.ACTION_UP) {
+            onBackPressedDispatcher.onBackPressed(); return true
+        }
+        return false
+    }
+
     /** A widget tapped while the app is already open. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
