@@ -68,7 +68,7 @@ fun rememberLeave(nav: NavHostController): () -> Unit {
 
 private val RailItem = 64.dp
 
-/** The tabs as a floating glass rail on the left, with the screen's main action (+) above them. */
+/** The tabs as a floating glass rail on the left, with the screen's main action (+) below them. */
 @Composable
 fun NavRail(items: List<NavItem>, selected: String?, fab: NavFab?, haze: HazeState, onSelect: (String) -> Unit) {
     val shape = RoundedCornerShape(40.dp)
@@ -77,17 +77,6 @@ fun NavRail(items: List<NavItem>, selected: String?, fab: NavFab?, haze: HazeSta
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        // The + keeps its place while switching between two tabs that both have one.
-        var shown by remember { mutableStateOf(fab) }
-        LaunchedEffect(fab) { if (fab != null) shown = fab else { kotlinx.coroutines.delay(220); shown = null } }
-        val f = fab ?: shown
-        Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
-            if (f != null) Box(
-                Modifier.size(60.dp).clip(CircleShape).hazeEffect(haze, Glass).border(1.dp, GlassEdge, CircleShape).clickable(onClick = f.onClick),
-                contentAlignment = Alignment.Center,
-            ) { Icon(f.icon, f.label, tint = Palette.Teal, modifier = Modifier.size(26.dp)) }
-        }
-        Spacer(Modifier.height(12.dp))
         val index = items.indexOfFirst { it.route == selected }.coerceAtLeast(0)
         val indicatorY by animateDpAsState(
             RailItem * index, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow), label = "railIndicator",
@@ -118,6 +107,17 @@ fun NavRail(items: List<NavItem>, selected: String?, fab: NavFab?, haze: HazeSta
                     }
                 }
             }
+        }
+        Spacer(Modifier.height(12.dp))
+        // The + keeps its place while switching between two tabs that both have one.
+        var shown by remember { mutableStateOf(fab) }
+        LaunchedEffect(fab) { if (fab != null) shown = fab else { kotlinx.coroutines.delay(220); shown = null } }
+        val f = fab ?: shown
+        Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
+            if (f != null) Box(
+                Modifier.size(60.dp).clip(CircleShape).hazeEffect(haze, Glass).border(1.dp, GlassEdge, CircleShape).clickable(onClick = f.onClick),
+                contentAlignment = Alignment.Center,
+            ) { Icon(f.icon, f.label, tint = Palette.Teal, modifier = Modifier.size(26.dp)) }
         }
     }
 }
