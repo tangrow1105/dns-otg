@@ -65,6 +65,9 @@ object TokenStore {
 /** Logged-in session: the API client plus caches for catalogs that rarely change. */
 class Session(val api: ControlDApi, val orgId: String?) {
     private val mutex = Mutex()
+
+    /** What Home and Profiles last showed, so coming back to them doesn't start from an empty page. */
+    val kept = java.util.concurrent.ConcurrentHashMap<String, Any>()
     private var proxies: List<Proxy>? = null
     private var categories: List<ServiceCategory>? = null
     private var options: List<ProfileOption>? = null

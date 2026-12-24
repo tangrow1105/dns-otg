@@ -386,12 +386,14 @@ private fun RuleEditorDialog(
     initialHosts: String = "",
     title: String? = null,
     header: (@Composable ColumnScope.() -> Unit)? = null,
+    /** The action a new rule starts on. */
+    initialAction: Int = Do.BLOCK,
     onSave: (List<String>, Action, Int, String?) -> Unit,
 ) {
     val initial = existing?.action
     var chips by remember { mutableStateOf(existing?.let { listOf(it.hostname) } ?: splitHosts(initialHosts)) }
     var input by remember { mutableStateOf("") }
-    var doType by remember { mutableIntStateOf(initial?.doType?.takeIf { it >= 0 } ?: Do.BLOCK) }
+    var doType by remember { mutableIntStateOf(initial?.doType?.takeIf { it >= 0 } ?: initialAction) }
     var redirectVia by remember { mutableStateOf(initial?.via?.takeIf { initial.doType == Do.REDIRECT } ?: proxies.firstOrNull()?.pk.orEmpty()) }
     var spoofVia by remember { mutableStateOf(initial?.via?.takeIf { initial.doType == Do.SPOOF }.orEmpty()) }
     var spoofV6 by remember { mutableStateOf(initial?.viaV6.orEmpty()) }
@@ -995,7 +997,7 @@ fun CreateRuleFromLogDialog(
     domains: List<String>, initialProfileId: String?,
     /** Owned by the calling screen: the save must outlive this dialog, which closes as soon as it starts. */
     runner: Runner,
-    onDismiss: () -> Unit, onCreated: () -> Unit = {},
+    onDismiss: () -> Unit, initialAction: Int = Do.BLOCK, onCreated: () -> Unit = {},
 ) {
     val session = LocalSession.current
     val profiles = rememberLoader { session.api.profiles() }
@@ -1013,7 +1015,7 @@ fun CreateRuleFromLogDialog(
     key(chosen.pk) {
         RuleEditorDialog(
             existing = null, folders = folders.data.orEmpty(), defaultFolder = 0, proxies = proxies.data.orEmpty(),
-            onDismiss = onDismiss, initialHosts = domains.joinToString("\n"), title = "Create Rule",
+            onDismiss = onDismiss, initialHosts = domains.joinToString("\n"), title = "Create Rule", initialAction = initialAction,
             header = {
                 CdFieldCard(onClick = { pickProfile = true }, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {

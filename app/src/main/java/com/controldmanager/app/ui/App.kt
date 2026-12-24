@@ -98,10 +98,10 @@ fun CdApp() {
 }
 
 private val tabs = listOf(
+    NavItem("home", "Home", Solar.SmartHome, Solar.SmartHome),
     NavItem("profiles", "Profiles", Solar.Tuning, Solar.TuningSelected),
     NavItem("endpoints", "Endpoints", Solar.Devices, Solar.DevicesSelected),
     NavItem("analytics", "Analytics", Solar.Insights, Solar.InsightsSelected),
-    NavItem("account", "Preferences", Solar.Settings, Solar.SettingsSelected),
 )
 
 @Composable
@@ -179,13 +179,17 @@ private fun MainScaffold(onLogout: () -> Unit) {
     // Themed root background, so screens without their own (e.g. Preferences) follow light / dark.
     Box(Modifier.fillMaxSize().background(Palette.Bg)) {
         // Screens end above the keyboard, so the field being typed in scrolls into view instead of hiding under it.
-        NavHost(nav, startDestination = "profiles", modifier = Modifier.fillMaxSize().imePadding().hazeSource(haze)) {
+        NavHost(nav, startDestination = "home", modifier = Modifier.fillMaxSize().imePadding().hazeSource(haze)) {
+            composable("home") { TabPage(rail) { HomeScreen(nav) { goTab(it) } } }
             composable("profiles") { TabPage(rail) { if (layout.twoPane) ProfilesTwoPane(nav) else ProfilesScreen(nav) } }
             composable("endpoints") { TabPage(rail) { EndpointsScreen(nav) } }
             composable("analytics") { TabPage(rail) { AnalyticsScreen(nav) } }
-            composable("account") { TabPage(rail) { AccountScreen(nav, onLogout) } }
+            composable("account") { AccountScreen(nav, onLogout) }
             composable("billing") { BillingScreen(nav) }
-            composable("domain-test") { DomainTestScreen(nav) }
+            composable(
+                "domain-test?name={name}",
+                arguments = listOf(navArgument("name") { type = NavType.StringType; nullable = true; defaultValue = null }),
+            ) { DomainTestScreen(nav, it.arguments?.getString("name")) }
             composable("network") { NetworkScreen(nav) }
             composable("account-settings") { AccountSettingsScreen(nav) }
             composable("profile/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) {
@@ -438,10 +442,7 @@ private fun AccountScreen(nav: NavHostController, onLogout: () -> Unit) {
     var confirmLogout by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text("Preferences", fontWeight = FontWeight.SemiBold) },
-            colors = cdTopBarColors(),
-        )
+        BackTopBar(nav, "Preferences")
         TopScrollFade {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             LaunchedEffect(Unit) { AppUpdates.check(ctx) }
@@ -553,7 +554,7 @@ private fun AccountScreen(nav: NavHostController, onLogout: () -> Unit) {
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
             )
-            Spacer(Modifier.height(24.dp + LocalBottomBarSpace.current))
+            Spacer(Modifier.height(40.dp))
         }
         }
     }

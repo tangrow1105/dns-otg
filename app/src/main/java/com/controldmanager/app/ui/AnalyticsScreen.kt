@@ -72,9 +72,9 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** Same colours the dashboard uses for each action on its Statistics page. */
-private val StatBlocked get() = Color(0xFFE93349)
-private val StatBypassed get() = Palette.mix(Color(0xFF1BE3AD), Color(0xFF0FA678))
-private val StatRedirected get() = Palette.mix(Color(0xFFE69201), Color(0xFFD08400))
+internal val StatBlocked get() = Color(0xFFE93349)
+internal val StatBypassed get() = Palette.mix(Color(0xFF1BE3AD), Color(0xFF0FA678))
+internal val StatRedirected get() = Palette.mix(Color(0xFFE69201), Color(0xFFD08400))
 /** Ranking bar fill: a little stronger on the light background, where pale accents fade. */
 private val RankAlpha get() = 0.16f + 0.08f * Palette.t
 private val StatTotal get() = Palette.mix(Color(0xFFAAB8D9), Color(0xFF5C6D96))

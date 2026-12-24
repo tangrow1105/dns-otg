@@ -24,12 +24,12 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /** One "Your current IP Address" row: address, country and network. */
-private data class SeenIp(val ip: String, val country: String, val org: String)
+internal data class SeenIp(val ip: String, val country: String, val org: String)
 
 /** The DNS block of controld.com/config. [resolver] is null when this device isn't using Control D. */
-private data class DnsStatus(val resolver: String?, val protocol: String?, val latencyMs: Int?, val host: String?, val ip: String?)
+internal data class DnsStatus(val resolver: String?, val protocol: String?, val latencyMs: Int?, val host: String?, val ip: String?)
 
-private data class Status(val v4: SeenIp?, val v6: SeenIp?, val dns: DnsStatus)
+internal data class Status(val v4: SeenIp?, val v6: SeenIp?, val dns: DnsStatus)
 
 private val statusHttp = OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(6, TimeUnit.SECONDS).build()
 
@@ -40,7 +40,7 @@ private fun getBody(url: String): JSONObject? = runCatching {
 }.getOrNull()
 
 /** The same checks the status page runs; the random subdomain forces a fresh DNS lookup. */
-private suspend fun loadStatus(): Status = withContext(Dispatchers.IO) {
+internal suspend fun loadStatus(): Status = withContext(Dispatchers.IO) {
     coroutineScope {
         fun seen(o: JSONObject?) = o?.optString("ip")?.takeIf { it.isNotBlank() }?.let { SeenIp(it, o.optString("country"), o.optString("org")) }
         val tag = "cd" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)
@@ -68,7 +68,7 @@ private suspend fun loadStatus(): Status = withContext(Dispatchers.IO) {
     }
 }
 
-private fun protocolName(p: String?) = when (p?.lowercase()) {
+internal fun protocolName(p: String?) = when (p?.lowercase()) {
     "doh" -> "DNS-over-HTTPS"
     "doh3" -> "DNS-over-HTTPS/3"
     "dot" -> "DNS-over-TLS"
@@ -143,14 +143,13 @@ fun StatusSection() {
     }
 }
 
+internal fun latencyColor(ms: Int) = if (ms < 50) Palette.Teal else if (ms < 120) Palette.Orange else Palette.Red
+
 /** Latency in green / orange / red with signal bars, like the status page. */
 @Composable
 private fun LatencyValue(ms: Int) {
-    val (color, bars) = when {
-        ms < 50 -> Palette.Teal to 3
-        ms < 120 -> Palette.Orange to 2
-        else -> Palette.Red to 1
-    }
+    val color = latencyColor(ms)
+    val bars = if (ms < 50) 3 else if (ms < 120) 2 else 1
     Row(verticalAlignment = Alignment.Bottom) {
         Text("${ms}ms", color = color, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(8.dp))

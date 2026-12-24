@@ -335,6 +335,19 @@ fun <T> rememberLoader(vararg keys: Any?, block: suspend () -> T): Loader<T> {
     return loader
 }
 
+/**
+ * [rememberLoader] for the tabs people come back to all the time: the last result (kept for the session under [name])
+ * shows straight away while a fresh one loads.
+ */
+@Composable
+fun <T : Any> rememberKeptLoader(name: String, vararg keys: Any?, block: suspend () -> T): Loader<T> {
+    val kept = LocalSession.current.kept
+    val loader = rememberLoader(name, *keys) { block().also { kept[name] = it } }
+    @Suppress("UNCHECKED_CAST")
+    remember(loader) { if (loader.data == null) loader.data = kept[name] as T?; loader }
+    return loader
+}
+
 /** Runs mutations with a busy flag and reports errors/success with [report] (the snackbar, for screens). */
 class Runner(private val scope: CoroutineScope, private val report: (String) -> Unit) {
     // On the app's scope: a screen that closes itself in onDone would otherwise take the message with it.

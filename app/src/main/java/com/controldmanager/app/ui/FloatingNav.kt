@@ -176,7 +176,7 @@ fun FloatingNavBar(items: List<NavItem>, selected: String?, fab: NavFab?, haze: 
                     ) {
                         Icon(if (on) t.selectedIcon else t.icon, t.label, tint = fg, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.height(1.dp))
-                        // Long labels (e.g. "Preferences") shrink a little to fit instead of being cut off.
+                        // Long labels (e.g. "Endpoints") shrink a little to fit instead of being cut off.
                         androidx.compose.foundation.text.BasicText(
                             t.label,
                             modifier = Modifier.padding(horizontal = 2.dp),

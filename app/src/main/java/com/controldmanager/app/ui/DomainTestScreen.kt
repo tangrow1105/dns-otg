@@ -33,10 +33,10 @@ private val specialNames = mapOf(
     "attacks" to "Block DNS Exfiltration", "safesearch" to "SafeSearch", "safeyoutube" to "Restricted Youtube",
 )
 
-private val rcodeNames = mapOf(0 to "NOERROR", 1 to "FORMERR", 2 to "SERVFAIL", 3 to "NXDOMAIN", 4 to "NOTIMP", 5 to "REFUSED")
+internal val rcodeNames = mapOf(0 to "NOERROR", 1 to "FORMERR", 2 to "SERVFAIL", 3 to "NXDOMAIN", 4 to "NOTIMP", 5 to "REFUSED")
 
 /** "https://www.Example.com/path?x" → "www.example.com". */
-private fun normalizeDomain(input: String): String =
+internal fun normalizeDomain(input: String): String =
     input.trim().lowercase().replace(Regex("^[a-z]+://"), "").split('/', '?', '#', ':').first().trimEnd('.')
 
 /**
@@ -44,13 +44,15 @@ private fun normalizeDomain(input: String): String =
  * (blocked, bypassed or redirected, and by which filter, service or rule). Test queries aren't logged.
  */
 @Composable
-fun DomainTestScreen(nav: NavHostController) {
+fun DomainTestScreen(nav: NavHostController, initial: String? = null) {
     val session = LocalSession.current
     val ctx = LocalContext.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
 
-    var domain by rememberSaveable { mutableStateOf("") }
+    var domain by rememberSaveable { mutableStateOf(initial.orEmpty()) }
+    // Opened for a domain (Home's "See details"): checked once, as soon as the endpoint is known.
+    var toCheck by rememberSaveable { mutableStateOf(!initial.isNullOrBlank()) }
     var endpointId by rememberSaveable { mutableStateOf<String?>(null) }
     var type by rememberSaveable { mutableIntStateOf(0) }
     var pickEndpoint by remember { mutableStateOf(false) }
@@ -84,6 +86,8 @@ fun DomainTestScreen(nav: NavHostController) {
             finally { busy = false }
         }
     }
+
+    LaunchedEffect(endpoint?.pk) { if (toCheck && endpoint != null) { toCheck = false; check() } }
 
     Scaffold(
         topBar = { BackTopBar(nav, "Domain Test", "Is a domain blocked, bypassed or redirected?") },
@@ -208,6 +212,22 @@ private fun VerdictCard(r: DomainTestResult, services: Map<String, Service>, fil
                 Text(p?.label ?: code, color = Palette.Muted, textAlign = TextAlign.End)
             }
         }
+    }
+}
+
+/** What decided a verdict, as an icon and a name. Loads the service or filter names only when they're needed. */
+internal suspend fun verdictReason(session: Session, v: DomainVerdict): Pair<androidx.compose.ui.graphics.vector.ImageVector, String> {
+    val m = v.match
+    val pretty = specialNames[m] ?: m.replaceFirstChar { it.uppercase() }
+    fun <T> Result<T>.orNullUnlessCancelled() = onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+    return when (v.source) {
+        "svc" -> Solar.Widget to (specialNames[m] ?: runCatching { session.allServices()[m]?.name }.orNullUnlessCancelled() ?: pretty)
+        "filter", "bl" -> (specialNames[m] ?: runCatching { session.filterNames()[m] }.orNullUnlessCancelled() ?: pretty).let { filterIcon(m, it) to it }
+        "rules" -> Solar.Rules to "your rule $m"
+        "default" -> Solar.Flag to "the Default Rule"
+        "rebind" -> Solar.HomeWifi to "DNS Rebind Protection"
+        "grules" -> Solar.Global to "a Global Rule"
+        else -> Solar.Global to pretty
     }
 }
 
