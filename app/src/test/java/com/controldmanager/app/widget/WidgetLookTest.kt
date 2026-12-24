@@ -17,8 +17,9 @@ class WidgetLookTest {
     @Test
     fun `words for the big number`() {
         assertEquals("21%", headline(WidgetConfig(), stats))
-        assertEquals("7K of 33.2K blocked", headlineDetail(WidgetConfig(), stats))
-        assertEquals("queries, 21% blocked", headlineDetail(WidgetConfig(metric = "total"), stats))
+        assertEquals("7K of 33.2K queries", headlineDetail(WidgetConfig(), stats))
+        assertEquals("33.2K queries", headlineDetail(WidgetConfig(), stats, short = true))
+        assertEquals("21% blocked", headlineDetail(WidgetConfig(metric = "total"), stats))
     }
 
     @Test
@@ -27,5 +28,15 @@ class WidgetLookTest {
         assertEquals(100f, w.sum(), 0.01f)
         assertTrue(w.all { it >= 7f })
         assertEquals(listOf(100f), splitWidths(listOf(5), 100f, 7f))
+    }
+
+    @Test
+    fun `round times under the chart`() {
+        val utc = java.time.ZoneId.of("UTC")
+        val end = java.time.Instant.parse("2026-12-25T01:30:00Z").toEpochMilli()
+        val day = axisTicks(WidgetConfig(range = "24h"), end, h24 = true, zone = utc)
+        assertEquals(listOf("06:00", "12:00", "18:00", "Now"), day.map { it.second })
+        assertEquals(4.5f / 24, day[0].first, 0.001f)
+        assertEquals("Now", axisTicks(WidgetConfig(range = "1y"), end, h24 = true, zone = utc).last().second)
     }
 }

@@ -1,0 +1,36 @@
+# Draws the widgets with example data at real sizes, to check how they look without a phone.
+# The pictures are attached to the run; nothing is released.
+name: Widget pictures
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Test and draw
+        env:
+          WIDGET_SHOTS: "1"
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          if ! ./gradlew testDebugUnitTest 2>&1 | tee build.log; then
+            { grep -E "^e: |FAILED|expected:" build.log; grep -A8 "What went wrong" build.log; } | head -30 | sed 's/^/::error::/' || true
+            grep -h -A12 "<failure" app/build/test-results/*/*.xml 2>/dev/null | head -40 | sed 's/^/::error::/' || true
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: widget-shots
+          path: app/build/widget-shots
+          retention-days: 7

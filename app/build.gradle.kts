@@ -53,6 +53,8 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 dependencies {
@@ -85,6 +87,8 @@ dependencies {
     implementation("androidx.work:work-runtime:2.10.0")
 
     testImplementation("junit:junit:4.13.2")
+    // Draws the real widgets without a phone, for the "Widget pictures" workflow (WidgetShotsTest).
+    testImplementation("org.robolectric:robolectric:4.16")
     // Android's org.json is stubbed in local unit tests; this is the real implementation.
     testImplementation("org.json:json:20240303")
 }

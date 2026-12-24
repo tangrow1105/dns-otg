@@ -13,8 +13,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.controldmanager.app.ui.compact
 import com.controldmanager.app.ui.smoothLine
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /*
@@ -81,20 +82,43 @@ internal fun headline(cfg: WidgetConfig, s: WidgetStats): String =
 internal fun headlineWord(cfg: WidgetConfig) =
     if (cfg.metric == "total") "queries" else (WidgetMetrics.firstOrNull { it.first == cfg.metric }?.second ?: "Blocked").lowercase()
 
-/** The line under it: "7K of 33.2K blocked", or "queries, 21% blocked" for the total. */
-internal fun headlineDetail(cfg: WidgetConfig, s: WidgetStats) =
-    if (cfg.metric == "total") "queries, ${share(s.blocked, s.total)} blocked"
-    else "${compact(metricCount(cfg, s))} of ${compact(s.total)} ${headlineWord(cfg)}"
+/** The line under it: "7K of 33.2K queries", or [short] "33.2K queries"; for the total, how much was blocked. */
+internal fun headlineDetail(cfg: WidgetConfig, s: WidgetStats, short: Boolean = false) = when {
+    cfg.metric == "total" -> "${share(s.blocked, s.total)} blocked"
+    short -> "${compact(s.total)} queries"
+    else -> "${compact(metricCount(cfg, s))} of ${compact(s.total)} queries"
+}
 
-/** Under the chart: when it starts, its middle, and "Now". */
-internal fun axisLabels(ctx: Context, cfg: WidgetConfig, end: Long): List<String> {
-    val pattern = when (cfg.range) {
-        "1h", "24h" -> if (android.text.format.DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm a"
-        "1y" -> "MMM yyyy"
-        else -> "d MMM"
+/** Round times under the chart, as places from 0 (start) to 1 ("Now"): every 6 hours for a day, every other day for a week… */
+internal fun axisTicks(cfg: WidgetConfig, end: Long, h24: Boolean, zone: ZoneId = ZoneId.systemDefault()): List<Pair<Float, String>> {
+    val from = Instant.ofEpochMilli(end - cfg.rangeSeconds * 1000).atZone(zone)
+    val day = from.toLocalDate().atStartOfDay(zone)
+    val (times, pattern) = when (cfg.range) {
+        "1h" -> (0L..100L).map { day.plusMinutes(from.hour * 60L + it * 15) } to (if (h24) "HH:mm" else "h:mm")
+        "24h" -> (0L..8L).map { day.plusHours(it * 6) } to (if (h24) "HH:mm" else "h a")
+        "7d" -> (1L..7L step 2).map { day.plusDays(it) } to "EEE"
+        "30d" -> (1L..30L step 7).map { day.plusDays(it) } to "d MMM"
+        else -> (1L..12L step 3).map { day.withDayOfMonth(1).plusMonths(it) } to "MMM"
     }
-    val fmt = SimpleDateFormat(pattern, Locale.getDefault())
-    return listOf(fmt.format(Date(end - cfg.rangeSeconds * 1000)), fmt.format(Date(end - cfg.rangeSeconds * 500)), "Now")
+    val fmt = DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
+    val span = cfg.rangeSeconds * 1000f
+    // None so close to "Now" that they'd touch.
+    return times.map { (it.toInstant().toEpochMilli() - (end - cfg.rangeSeconds * 1000)) / span to it.format(fmt) }.filter { it.first in 0f..0.84f } + (1f to "Now")
+}
+
+internal fun axisBitmap(ticks: List<Pair<Float, String>>, color: Color, w: Int, h: Int, textPx: Float): Bitmap {
+    val bmp = Bitmap.createBitmap(w.coerceAtLeast(1), h.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toArgb(); textSize = textPx }
+    var free = Float.NEGATIVE_INFINITY
+    ticks.forEach { (at, label) ->
+        val width = paint.measureText(label)
+        val x = (at * w - width / 2).coerceIn(0f, (w - width).coerceAtLeast(0f))
+        if (x < free) return@forEach
+        canvas.drawText(label, x, h - paint.fontMetrics.descent, paint)
+        free = x + width + textPx * 0.6f
+    }
+    return bmp
 }
 
 /** Blocked, bypassed and redirected as one bar split by share. */
@@ -133,14 +157,18 @@ internal fun splitWidths(counts: List<Long>, room: Float, least: Float): List<Fl
  * The chart: a soft line per action over a fading fill, or for one-colour looks everything as a faint hill with the
  * blocked part solid in front.
  */
-internal fun chartBitmap(s: WidgetStats, t: WidgetTheme, w: Int, h: Int, stroke: Float): Bitmap {
+internal fun chartBitmap(all: WidgetStats, t: WidgetTheme, w: Int, h: Int, stroke: Float): Bitmap {
     val bmp = Bitmap.createBitmap(w.coerceAtLeast(1), h.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
-    val all = s.seriesBlocked.indices.map { i -> s.seriesBlocked[i] + (s.seriesBypassed.getOrNull(i) ?: 0L) + (s.seriesRedirected.getOrNull(i) ?: 0L) }
-    val top = ((if (t.mono) all else s.seriesBlocked + s.seriesBypassed + s.seriesRedirected).maxOrNull() ?: 1L).coerceAtLeast(1L).toFloat()
+    // The newest point has only just begun, so it would look like everything stopped.
+    val n = all.seriesBlocked.size
+    val s = if (n < 6) all else all.copy(seriesBlocked = all.seriesBlocked.dropLast(1), seriesBypassed = all.seriesBypassed.take(n - 1), seriesRedirected = all.seriesRedirected.take(n - 1))
+    val sum = s.seriesBlocked.indices.map { i -> s.seriesBlocked[i] + (s.seriesBypassed.getOrNull(i) ?: 0L) + (s.seriesRedirected.getOrNull(i) ?: 0L) }
+    val top = ((if (t.mono) sum else s.seriesBlocked + s.seriesBypassed + s.seriesRedirected).maxOrNull() ?: 1L).coerceAtLeast(1L).toFloat()
     val pad = if (t.mono) 0f else stroke
     fun draw(values: List<Long>, color: Color) {
-        if (values.size < 2 || values.all { it == 0L }) return
+        // Next to nothing would only be a line along the bottom; the bar and the counts still tell.
+        if (values.size < 2 || values.max() < top * 0.02f) return
         val path = Path()
         smoothLine(
             FloatArray(values.size) { pad + it * (w - 2 * pad) / (values.size - 1) },
@@ -157,7 +185,7 @@ internal fun chartBitmap(s: WidgetStats, t: WidgetTheme, w: Int, h: Int, stroke:
         })
     }
     if (t.mono) {
-        draw(all, t.bypassed)
+        draw(sum, t.bypassed)
         draw(s.seriesBlocked, t.blocked)
     } else {
         draw(s.seriesRedirected, t.redirected)

@@ -139,17 +139,31 @@ internal fun segmentsBitmap(on: Int, total: Int, lit: Color, dim: Color, w: Int,
 // ---------- Previews in the app ----------
 
 /** The widget itself (the same views a launcher shows), shrunk to fit; taps don't reach its buttons. */
-@OptIn(ExperimentalGlanceRemoteViewsApi::class)
 @Composable
 internal fun InfoPreview(kind: WidgetKind, cfg: WidgetConfig, data: JSONObject, w: Int, h: Int, dark: Boolean, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    val views by produceState<RemoteViews?>(null, kind, cfg, data, w, h, dark) {
-        value = runCatching {
-            val icons = if (kind == WidgetKind.ENDPOINTS) DeviceIcons.load(ctx, data.rows("rows").map { it.optString("icon") }) else emptyMap()
-            GlanceRemoteViews().compose(ctx, DpSize(w.dp, h.dp)) {
-                InfoContent(ctx, kind, cfg, data, null, false, System.currentTimeMillis(), widgetColors(ctx, cfg, dark), icons, preview = true)
-            }.remoteViews
-        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+    ViewsPreview(w, h, modifier, kind, cfg, data, dark) {
+        val icons = if (kind == WidgetKind.ENDPOINTS) DeviceIcons.load(ctx, data.rows("rows").map { it.optString("icon") }) else emptyMap()
+        return@ViewsPreview { InfoContent(ctx, kind, cfg, data, null, false, System.currentTimeMillis(), widgetColors(ctx, cfg, dark), icons, preview = true) }
+    }
+}
+
+@Composable
+internal fun StatsPreview(cfg: WidgetConfig, stats: WidgetStats, w: Int, h: Int, dark: Boolean, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    ViewsPreview(w, h, modifier, cfg, stats, dark) {
+        return@ViewsPreview { WidgetContent(ctx, cfg, stats, null, false, System.currentTimeMillis(), widgetColors(ctx, cfg, dark)) }
+    }
+}
+
+/** [content] prepares what the widget needs and gives back the widget; run again when a key changes. */
+@OptIn(ExperimentalGlanceRemoteViewsApi::class)
+@Composable
+private fun ViewsPreview(w: Int, h: Int, modifier: Modifier, vararg keys: Any?, content: suspend () -> @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val views by produceState<RemoteViews?>(null, w, h, *keys) {
+        value = runCatching { content().let { widget -> GlanceRemoteViews().compose(ctx, DpSize(w.dp, h.dp)) { widget() }.remoteViews } }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
     }
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val scale = minOf(1f, maxWidth / w.dp, maxHeight / h.dp)

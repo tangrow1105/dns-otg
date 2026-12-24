@@ -230,10 +230,7 @@ private fun ColumnScope.Latency(l: Look, d: JSONObject) {
     val usual = if (values.size >= 3) "${median(values)} ms" else null
     Title(l, "Latency", clock(l.ctx, at))
     @Composable
-    fun Big(size: Int) = Row(verticalAlignment = Alignment.Bottom) {
-        T("${d.optInt("ms")}", c.text, size, bold = true)
-        T(" ms", c.muted, 14, modifier = GlanceModifier.padding(bottom = 5.dp))
-    }
+    fun Big(size: Int) = NumberAndWord("${d.optInt("ms")}", "ms", size, c, wordSize = 14)
     if (l.small) {
         Big(if (l.h >= 110) 32 else 26)
         if (l.h >= 110) LatencyChart(l, log, at, l.w, l.h - HEADER_DP - 40 - 18 - 8, GlanceModifier.fillMaxWidth().defaultWeight().padding(vertical = 4.dp)) else Spacer(GlanceModifier.defaultWeight())
@@ -256,7 +253,7 @@ private fun ColumnScope.Latency(l: Look, d: JSONObject) {
         Spacer(GlanceModifier.width(14.dp))
         Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
             LatencyChart(l, log, at, l.w - left - 14, l.body - AXIS_DP - 8, GlanceModifier.fillMaxWidth().defaultWeight().padding(vertical = 4.dp))
-            Axis(axisLabels(l.ctx, WidgetConfig(range = "24h"), at), c)
+            Axis(l.ctx, WidgetConfig(range = "24h"), at, l.w - left - 14, c)
         }
     }
 }
@@ -283,8 +280,8 @@ private fun ColumnScope.Pause(l: Look, d: JSONObject) {
     val name = d.optString("name")
     // The status doubles as the refresh button, which these buttons leave no room for.
     Row(GlanceModifier.fillMaxWidth().height(HEADER_DP.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(ImageProvider(R.drawable.app_logo), null, GlanceModifier.size(16.dp))
-        T("  $name", c.text, 12, bold = true, modifier = GlanceModifier.defaultWeight())
+        LogoTile(c)
+        T("  $name", c.text, 13, bold = true, modifier = GlanceModifier.defaultWeight())
         Row(GlanceModifier.clickable(refreshAction(l.kind)), verticalAlignment = Alignment.CenterVertically) {
             if (!l.small) T(if (l.refreshing) "…  " else if (paused) "Paused  " else "Filtering  ", if (paused) c.warn else c.accent, 12, bold = true)
             Glyph(if (paused) Solar.PauseCircle else Solar.ShieldCheck, 18, if (paused) c.warn else c.accent)
@@ -360,8 +357,7 @@ private fun ColumnScope.Top(l: Look, d: JSONObject) {
     val rows = d.rows("rows")
     Title(l, "Top $word", l.cfg.range)
     if (l.layout == WidgetLayout.LARGE) Row(GlanceModifier.fillMaxWidth().height(42.dp), verticalAlignment = Alignment.CenterVertically) {
-        T(compact(d.optLong("count")), c.text, 30, bold = true)
-        T("  $word, ${share(d.optLong("count"), d.optLong("total"))} of all queries", c.muted, 12, modifier = GlanceModifier.defaultWeight())
+        NumberAndWord(compact(d.optLong("count")), "$word, ${share(d.optLong("count"), d.optLong("total"))} of all queries", 32, c)
     }
     if (rows.isEmpty()) {
         Spacer(GlanceModifier.defaultWeight())
@@ -404,8 +400,7 @@ private fun ColumnScope.Categories(l: Look, d: JSONObject) {
         return
     }
     if (large) Row(GlanceModifier.fillMaxWidth().height(42.dp), verticalAlignment = Alignment.CenterVertically) {
-        T(compact(total), c.text, 30, bold = true)
-        T("  queries", c.muted, 13)
+        NumberAndWord(compact(total), "queries", 32, c)
     }
     @Composable
     fun Cell(r: JSONObject, w: Float) {
@@ -479,8 +474,7 @@ private fun ColumnScope.Endpoints(l: Look, d: JSONObject) {
         return
     }
     Row(GlanceModifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-        T("$active", c.text, 30, bold = true)
-        T("  of ${rows.size} active in 24 h", c.muted, 13)
+        NumberAndWord("$active", "of ${rows.size} active in 24 h", 32, c)
     }
     val px = minOf(l.ctx.resources.displayMetrics.density, 900f / l.w)
     val on = c.now(l.ctx) { it.accent }

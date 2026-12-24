@@ -91,8 +91,8 @@ internal data class WidgetConfig(
     /** "auto" uses the theme's card colour; otherwise a colour as #RRGGBB. */
     val bgColor: String = "auto",
     val radius: Int = 22,
-    val padH: Int = 12,
-    val padV: Int = 12,
+    val padH: Int = 14,
+    val padV: Int = 14,
     /** Pause widget: ask for a second tap, and show the countdown as a notification. */
     val confirm: Boolean = false,
     val notify: Boolean = false,
@@ -148,8 +148,8 @@ internal fun Preferences.widgetConfig() = WidgetConfig(
     background = this[WidgetKeys.background] ?: true,
     bgColor = this[WidgetKeys.bgColor] ?: "auto",
     radius = this[WidgetKeys.radius] ?: 22,
-    padH = this[WidgetKeys.padH] ?: 12,
-    padV = this[WidgetKeys.padV] ?: 12,
+    padH = this[WidgetKeys.padH] ?: 14,
+    padV = this[WidgetKeys.padV] ?: 14,
     confirm = this[WidgetKeys.confirm] ?: false,
     notify = this[WidgetKeys.notify] ?: false,
 )
@@ -194,7 +194,8 @@ internal suspend fun widgetAccount(ctx: Context): WidgetAccount {
 /** The same query-over-time call as Statistics' chart: one request gives the totals and the chart. */
 internal suspend fun loadStats(ctx: Context, cfg: WidgetConfig): WidgetStats {
     val a = widgetAccount(ctx)
-    val series = a.api.statSeries(a.region, TimeRange(cfg.range, cfg.rangeSeconds), StatScope(cfg.endpointId, cfg.profileId), buckets = 30)
+    val series = a.api.statSeries(a.region, TimeRange(cfg.range, cfg.rangeSeconds), StatScope(cfg.endpointId, cfg.profileId), // Fewer points for a day make a calmer line: one per hour.
+        buckets = if (cfg.range == "24h") 24 else 30)
     fun at(p: com.controldmanager.app.api.SeriesPoint, vararg actions: Int) = actions.sumOf { p.counts[it] ?: 0L }
     val blocked = series.map { at(it, Do.BLOCK) }
     val bypassed = series.map { at(it, Do.BYPASS) }
@@ -367,7 +368,7 @@ internal fun metricCount(cfg: WidgetConfig, s: WidgetStats) = when (cfg.metric) 
 }
 
 @Composable
-private fun WidgetContent(
+internal fun WidgetContent(
     context: Context, cfg: WidgetConfig, stats: WidgetStats?, error: String?, refreshing: Boolean, updated: Long, c: WidgetColors,
 ) {
     val size = LocalSize.current
@@ -396,8 +397,8 @@ private fun WidgetContent(
                 // On a short widget the times go first, so the chart keeps its height.
                 val times = h >= 84
                 Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
-                    Chart(context, stats, c.drawn, chartW, (h - LEGEND_DP - (if (times) AXIS_DP else 0f) - 8).coerceAtLeast(20f), GlanceModifier.fillMaxWidth().defaultWeight().padding(vertical = 4.dp))
-                    if (times) Axis(axisLabels(context, cfg, updated), c)
+                    Chart(context, stats, c.drawn, chartW, (h - LEGEND_DP - (if (times) AXIS_DP else 0f) - 12).coerceAtLeast(20f), GlanceModifier.fillMaxWidth().defaultWeight().padding(top = 8.dp, bottom = 4.dp))
+                    if (times) Axis(context, cfg, updated, chartW, c)
                     // Always labelled: a coloured dot alone says nothing. Redirected is in the bar, and here where it fits.
                     Row(GlanceModifier.fillMaxWidth().height(LEGEND_DP.dp), verticalAlignment = Alignment.CenterVertically) {
                         Legend(compact(stats.blocked), "Block", c.drawn.blocked, c)
@@ -413,7 +414,7 @@ private fun WidgetContent(
 
 // Fixed heights and widths in dp, so the chart knows how much room is left for it.
 internal const val HEADER_DP = 26f
-private const val LEFT_DP = 124f
+private const val LEFT_DP = 128f
 private const val LEGEND_DP = 18f
 internal const val AXIS_DP = 14f
 private const val ROW_DP = 21f
@@ -440,14 +441,20 @@ private fun Header(cfg: WidgetConfig, refreshing: Boolean, failed: Boolean, c: W
 @Composable
 internal fun TitleRow(title: String, pill: String?, failed: Boolean, kind: WidgetKind, c: WidgetColors) {
     Row(GlanceModifier.fillMaxWidth().height(HEADER_DP.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(ImageProvider(R.drawable.app_logo), null, GlanceModifier.size(16.dp))
-        Spacer(GlanceModifier.width(5.dp))
-        Text(title, maxLines = 1, style = TextStyle(color = c.text, fontSize = 12.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.defaultWeight())
+        LogoTile(c)
+        Spacer(GlanceModifier.width(7.dp))
+        Text(title, maxLines = 1, style = TextStyle(color = c.text, fontSize = 13.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.defaultWeight())
         if (failed) Text("Couldn't update ", style = TextStyle(color = c.muted, fontSize = 11.sp), maxLines = 1)
         pill?.let { WidgetPill(it, c) }
         Spacer(GlanceModifier.width(2.dp))
         RefreshButton(kind, c)
     }
+}
+
+/** The app's mark on a small tile, like its icon. */
+@Composable
+internal fun LogoTile(c: WidgetColors) = Box(GlanceModifier.size(20.dp).cornerRadius(6.dp).background(c.accentSoft), contentAlignment = Alignment.Center) {
+    Image(ImageProvider(R.drawable.app_logo), null, GlanceModifier.size(13.dp), colorFilter = ColorFilter.tint(c.accent))
 }
 
 @Composable
@@ -461,39 +468,50 @@ internal fun refreshAction(kind: WidgetKind) = actionRunCallback<RefreshWidgetAc
 
 @Composable
 internal fun RefreshButton(kind: WidgetKind, c: WidgetColors) {
-    Box(GlanceModifier.size(26.dp).cornerRadius(13.dp).clickable(refreshAction(kind)), contentAlignment = Alignment.Center) {
-        Image(ImageProvider(R.drawable.ic_widget_refresh), "Refresh", GlanceModifier.size(15.dp), colorFilter = ColorFilter.tint(c.muted))
+    // Tappable around it, but drawn at the very edge, in line with everything below.
+    Box(GlanceModifier.size(26.dp).clickable(refreshAction(kind)), contentAlignment = Alignment.CenterEnd) {
+        Image(ImageProvider(iconBitmap(com.controldmanager.app.ui.Solar.Refresh)), "Refresh", GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(c.muted))
     }
 }
 
 /** The big number, the counts behind it and the split bar, at the bottom of the space it has ([w] × [h] dp). */
 @Composable
 private fun ColumnScope.Headline(context: Context, cfg: WidgetConfig, s: WidgetStats, w: Float, h: Float, c: WidgetColors) {
-    val roomy = h >= 96
+    val size = if (h >= 110) 40 else if (h >= 78) 34 else 26
+    val number = headline(cfg, s)
+    val word = headlineWord(cfg)
+    // "29% blocked" on one line where it fits, else the word goes under it. A guess, as widgets can't measure text.
+    val scale = context.resources.configuration.fontScale
+    val inline = (number.length * 0.6f * size + (word.length + 1) * 0.56f * 13) * scale <= w
     Spacer(GlanceModifier.defaultWeight())
-    Text(headline(cfg, s), style = TextStyle(color = c.text, fontSize = (if (h >= 78) 34 else 26).sp, fontWeight = FontWeight.Bold), maxLines = 1)
-    Text(
-        if (roomy || w >= 150) headlineDetail(cfg, s) else headlineWord(cfg),
-        style = TextStyle(color = c.muted, fontSize = 12.sp), maxLines = if (roomy) 2 else 1,
-    )
-    Spacer(GlanceModifier.height(6.dp))
+    NumberAndWord(number, if (inline) word else null, size, c)
+    if (!inline) Text(word, style = TextStyle(color = c.muted, fontSize = 13.sp), maxLines = 1)
+    if (inline || h >= 78) Text(headlineDetail(cfg, s, short = w < 138), style = TextStyle(color = c.muted, fontSize = 12.sp), maxLines = 1)
+    Spacer(GlanceModifier.height(8.dp))
     SplitBar(context, s, c.drawn, w)
+}
+
+/** A big number with a small word beside it, standing on the same line. */
+@Composable
+internal fun NumberAndWord(number: String, word: String?, size: Int, c: WidgetColors, modifier: GlanceModifier = GlanceModifier, wordSize: Int = 13) {
+    Row(modifier, verticalAlignment = Alignment.Bottom) {
+        Text(number, style = TextStyle(color = c.text, fontSize = size.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        // Glance aligns the boxes, not the letters: this lifts the small text by the difference in their descents.
+        word?.let { Text(" $it", style = TextStyle(color = c.muted, fontSize = wordSize.sp), maxLines = 1, modifier = GlanceModifier.padding(bottom = ((size - wordSize) * 0.21f).dp)) }
+    }
 }
 
 @Composable
 private fun ColumnScope.LargeBody(context: Context, cfg: WidgetConfig, s: WidgetStats, updated: Long, w: Float, h: Float, c: WidgetColors) {
-    Row(GlanceModifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(headline(cfg, s), style = TextStyle(color = c.text, fontSize = 36.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-        Text(" " + headlineWord(cfg), style = TextStyle(color = c.muted, fontSize = 13.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+    Row(GlanceModifier.fillMaxWidth().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
+        NumberAndWord(headline(cfg, s), headlineWord(cfg), 40, c, GlanceModifier.defaultWeight())
         // The other half of the story: all queries, or how much was blocked when the total is the big number.
-        if (cfg.metric == "total") Text(share(s.blocked, s.total), style = TextStyle(color = c.text, fontSize = 18.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-        else Text(compact(s.total), style = TextStyle(color = c.text, fontSize = 18.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-        Text(if (cfg.metric == "total") " blocked" else " queries", style = TextStyle(color = c.muted, fontSize = 12.sp), maxLines = 1)
+        if (cfg.metric == "total") NumberAndWord(share(s.blocked, s.total), "blocked", 20, c) else NumberAndWord(compact(s.total), "queries", 20, c)
     }
     SplitBar(context, s, c.drawn, w)
-    val chartH = (h - 50 - BAR_DP - AXIS_DP - 3 * ROW_DP - 20).coerceAtLeast(24f)
+    val chartH = (h - 54 - BAR_DP - AXIS_DP - 3 * ROW_DP - 20).coerceAtLeast(24f)
     Chart(context, s, c.drawn, w, chartH, GlanceModifier.fillMaxWidth().defaultWeight().padding(top = 10.dp, bottom = 4.dp))
-    Axis(axisLabels(context, cfg, updated), c)
+    Axis(context, cfg, updated, w, c)
     Spacer(GlanceModifier.height(6.dp))
     Column(GlanceModifier.fillMaxWidth()) {
         ActionRow("Blocked", s.blocked, s.total, c.drawn.blocked, c)
@@ -513,15 +531,15 @@ private fun ActionRow(label: String, count: Long, total: Long, color: Color, c: 
     }
 }
 
-/** Start, middle and end of the chart, under it. */
+/** The times under a chart, each at its own place; drawn, since a widget can't position text freely. */
 @Composable
-internal fun Axis(labels: List<String>, c: WidgetColors) {
-    Row(GlanceModifier.fillMaxWidth().height(AXIS_DP.dp)) {
-        labels.forEachIndexed { i, label ->
-            val align = when (i) { 0 -> TextAlign.Start; labels.lastIndex -> TextAlign.End; else -> TextAlign.Center }
-            Text(label, style = TextStyle(color = c.muted, fontSize = 10.sp, textAlign = align), maxLines = 1, modifier = GlanceModifier.defaultWeight())
-        }
+internal fun Axis(context: Context, cfg: WidgetConfig, end: Long, wDp: Float, c: WidgetColors) {
+    val px = minOf(context.resources.displayMetrics.density, 900f / wDp)
+    val color = c.now(context) { it.muted }
+    val bitmap = remember(cfg.range, end, wDp, color) {
+        axisBitmap(axisTicks(cfg, end, android.text.format.DateFormat.is24HourFormat(context)), color, (wDp * px).toInt(), (AXIS_DP * px).toInt(), 10.5f * px)
     }
+    Image(ImageProvider(bitmap), null, GlanceModifier.fillMaxWidth().height(AXIS_DP.dp), contentScale = ContentScale.FillBounds)
 }
 
 /**

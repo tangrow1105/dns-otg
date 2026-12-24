@@ -6,7 +6,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -36,11 +34,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,7 +44,6 @@ import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.lifecycle.lifecycleScope
 import com.controldmanager.app.MainActivity
-import com.controldmanager.app.R
 import com.controldmanager.app.api.ControlDApi
 import com.controldmanager.app.api.TokenStore
 import com.controldmanager.app.ui.CdButton
@@ -61,8 +54,6 @@ import com.controldmanager.app.ui.GroupRow
 import com.controldmanager.app.ui.Palette
 import com.controldmanager.app.ui.PickerDialog
 import com.controldmanager.app.ui.SectionHeader
-import com.controldmanager.app.ui.Solar
-import com.controldmanager.app.ui.compact
 import kotlinx.coroutines.launch
 
 /**
@@ -191,10 +182,8 @@ class WidgetConfigActivity : ComponentActivity() {
                 ) {
                     // A margin around the widget, so it sits on the wallpaper rather than filling the card.
                     Box(Modifier.padding(horizontal = 22.dp, vertical = 18.dp), contentAlignment = Alignment.Center) {
-                        if (kind != WidgetKind.STATS) {
-                            val (w, h) = when (layout) { WidgetLayout.SMALL -> 170 to 170; WidgetLayout.MEDIUM -> 330 to 170; WidgetLayout.LARGE -> 330 to 330 }
-                            InfoPreview(kind, cfg, data, w, h, dark)
-                        } else WidgetPreview(cfg, stats ?: SampleStats, layout, WidgetTheme.of(this@WidgetConfigActivity, cfg.colours, dark))
+                        val (w, h) = when (layout) { WidgetLayout.SMALL -> 170 to 180; WidgetLayout.MEDIUM -> 350 to 180; WidgetLayout.LARGE -> 350 to 350 }
+                        if (kind != WidgetKind.STATS) InfoPreview(kind, cfg, data, w, h, dark) else StatsPreview(cfg, stats ?: SampleStats, w, h, dark)
                     }
                 }
                 Spacer(Modifier.height(20.dp))
@@ -359,109 +348,9 @@ private fun rangeName(key: String) = when (key) {
 }
 
 /** Numbers for the preview until the real ones load. */
-private val SampleStats = WidgetStats(
-    206, 838, 6, 1050,
-    listOf(8, 5, 9, 3, 1, 7, 2, 10, 4, 6, 3, 9, 5, 2, 8).map { it.toLong() },
-    listOf(20, 12, 30, 6, 10, 26, 4, 34, 12, 18, 9, 40, 8, 30, 2).map { it.toLong() },
-    listOf(0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0).map { it.toLong() },
+internal val SampleStats = WidgetStats(
+    6_970, 25_230, 1_000, 33_200,
+    listOf(110, 70, 60, 50, 60, 90, 170, 230, 250, 260, 300, 350, 380, 360, 330, 340, 370, 430, 480, 510, 480, 400, 270, 160).map { it.toLong() },
+    listOf(700, 420, 320, 280, 300, 420, 640, 820, 900, 940, 1040, 1180, 1280, 1230, 1150, 1170, 1240, 1410, 1590, 1680, 1610, 1360, 1080, 600).map { it.toLong() },
+    listOf(20, 15, 12, 10, 10, 20, 40, 60, 70, 80, 90, 110, 120, 115, 100, 105, 120, 140, 160, 170, 160, 130, 80, 40).map { it.toLong() },
 )
-
-/** The widget drawn as it will look (same layout, colours, words and pictures as on the home screen). */
-@Composable
-private fun WidgetPreview(cfg: WidgetConfig, s: WidgetStats, layout: WidgetLayout, t: WidgetTheme) {
-    val bg = if (!cfg.background) Color.Transparent else cfg.customBg() ?: t.bg.copy(alpha = cfg.opacity / 100f)
-    val (w, h) = when (layout) { WidgetLayout.SMALL -> 170 to 170; WidgetLayout.MEDIUM -> 330 to 170; WidgetLayout.LARGE -> 330 to 330 }
-    BoxWithConstraints(contentAlignment = Alignment.Center) {
-        // Drawn at its real size, then shrunk as a whole to fit the window.
-        val scale = minOf(1f, maxWidth / w.dp, maxHeight / h.dp)
-        Box(Modifier.size(w.dp * scale, h.dp * scale), contentAlignment = Alignment.Center) {
-            Column(
-                Modifier.requiredSize(w.dp, h.dp).graphicsLayer { scaleX = scale; scaleY = scale }
-                    .clip(RoundedCornerShape(cfg.radius.dp)).background(bg).padding(horizontal = cfg.padH.dp, vertical = cfg.padV.dp),
-            ) {
-                Row(Modifier.height(26.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.app_logo), null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(cfg.endpointName ?: cfg.profileName ?: "DNS OTG", color = t.text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
-                    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(t.pill).padding(horizontal = 6.dp, vertical = 1.dp)) { Text(cfg.range, color = t.muted, fontSize = 11.sp) }
-                    Spacer(Modifier.width(7.dp))
-                    Icon(painterResource(R.drawable.ic_widget_refresh), null, Modifier.size(15.dp), tint = t.muted)
-                }
-                when (layout) {
-                    WidgetLayout.SMALL -> PreviewHeadline(cfg, s, t, Modifier.weight(1f))
-                    WidgetLayout.MEDIUM -> Row(Modifier.weight(1f)) {
-                        PreviewHeadline(cfg, s, t, Modifier.width(124.dp).fillMaxHeight())
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f).fillMaxHeight()) {
-                            PreviewChart(s, t, Modifier.fillMaxWidth().weight(1f).padding(vertical = 4.dp))
-                            PreviewAxis(cfg, t)
-                            Row(Modifier.height(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                                listOf(Triple(s.blocked, t.blocked, "Block"), Triple(s.bypassed, t.bypassed, "Allow")).forEach { (n, c, label) ->
-                                    Text("●", color = c, fontSize = 9.sp)
-                                    Text(" ${compact(n)} $label", color = t.text, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                    WidgetLayout.LARGE -> {
-                        Row(Modifier.height(50.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(headline(cfg, s), color = t.text, fontSize = 36.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text(" " + headlineWord(cfg), color = t.muted, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                            Text(if (cfg.metric == "total") share(s.blocked, s.total) else compact(s.total), color = t.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Text(if (cfg.metric == "total") " blocked" else " queries", color = t.muted, fontSize = 12.sp)
-                        }
-                        PreviewSplit(s, t)
-                        PreviewChart(s, t, Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp, bottom = 4.dp))
-                        PreviewAxis(cfg, t)
-                        Spacer(Modifier.height(6.dp))
-                        listOf(Triple("Blocked", s.blocked, t.blocked), Triple("Bypassed", s.bypassed, t.bypassed), Triple("Redirected", s.redirected, t.redirected)).forEach { (label, n, c) ->
-                            Row(Modifier.height(21.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("●", color = c, fontSize = 9.sp)
-                                Text("  $label", color = t.muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                Text(compact(n), color = t.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                Text(share(n, s.total), color = t.muted, fontSize = 13.sp, textAlign = TextAlign.End, modifier = Modifier.width(46.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PreviewHeadline(cfg: WidgetConfig, s: WidgetStats, t: WidgetTheme, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.Bottom) {
-        Text(headline(cfg, s), color = t.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 40.sp)
-        Text(headlineDetail(cfg, s), color = t.muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2)
-        Spacer(Modifier.height(6.dp))
-        PreviewSplit(s, t)
-    }
-}
-
-@Composable
-private fun PreviewAxis(cfg: WidgetConfig, t: WidgetTheme) {
-    val ctx = LocalContext.current
-    val labels = remember(cfg.range) { axisLabels(ctx, cfg, System.currentTimeMillis()) }
-    Row(Modifier.fillMaxWidth().height(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        labels.forEach { Text(it, color = t.muted, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1) }
-    }
-}
-
-@Composable
-private fun PreviewSplit(s: WidgetStats, t: WidgetTheme) = PreviewPicture(Modifier.fillMaxWidth().height(7.dp), s, t) { w, h, px -> splitBitmap(s, t, w, h, 3f * px) }
-
-@Composable
-private fun PreviewChart(s: WidgetStats, t: WidgetTheme, modifier: Modifier) = PreviewPicture(modifier, s, t) { w, h, px -> chartBitmap(s, t, w, h, 2f * px) }
-
-/** One of the widget's own pictures, drawn at the size it gets here. */
-@Composable
-private fun PreviewPicture(modifier: Modifier, vararg keys: Any, draw: (Int, Int, Float) -> android.graphics.Bitmap) {
-    val px = LocalDensity.current.density
-    BoxWithConstraints(modifier) {
-        val w = constraints.maxWidth
-        val h = constraints.maxHeight
-        val image = remember(w, h, *keys) { draw(w, h, px).asImageBitmap() }
-        Image(image, null, Modifier.fillMaxSize())
-    }
-}

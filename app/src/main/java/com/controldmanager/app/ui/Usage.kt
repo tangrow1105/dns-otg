@@ -95,7 +95,9 @@ internal fun ActionSplit(use: ActionUse, modifier: Modifier = Modifier) {
 
 /** Home's small chart: the three actions as soft lines, without axes. Details are a tap away in Analytics. */
 @Composable
-internal fun MiniChart(points: List<SeriesPoint>, modifier: Modifier = Modifier) {
+internal fun MiniChart(all: List<SeriesPoint>, modifier: Modifier = Modifier) {
+    // The newest hour has only just begun, so it would look like everything stopped.
+    val points = if (all.size < 6) all else all.dropLast(1)
     val lines = remember(points) {
         listOf(
             points.map { (it.counts[Do.REDIRECT] ?: 0L) + (it.counts[Do.SPOOF] ?: 0L) },
@@ -111,7 +113,7 @@ internal fun MiniChart(points: List<SeriesPoint>, modifier: Modifier = Modifier)
         val xs = FloatArray(points.size) { stroke + it * (size.width - 2 * stroke) / (points.size - 1) }
         lines.forEachIndexed { i, values ->
             // An action with nothing in the period would only draw a line along the bottom.
-            if (values.all { it == 0L }) return@forEachIndexed
+            if (values.max() < top * 0.02f) return@forEachIndexed
             val color: Color = colors[i]
             val path = Path()
             smoothLine(xs, FloatArray(values.size) { size.height - stroke - values[it] / top * (size.height - 2 * stroke) }, path::moveTo, path::cubicTo)
