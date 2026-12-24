@@ -37,7 +37,6 @@ import com.controldmanager.app.api.Action
 import com.controldmanager.app.api.Do
 import com.controldmanager.app.api.Proxy
 import com.controldmanager.app.api.Session
-import coil3.svg.css
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -923,34 +922,41 @@ fun CdSwitch(
 private val SwitchOffTrack get() = Palette.mix(Color(0xFFD3D7E2), Color(0xFFC6CAD6))
 private val SwitchThumb get() = Palette.mix(Color(0xFF12131C), Color.White)
 
-/** Service logo from Control D's asset CDN (SVG); shows a letter avatar while loading or when there's none. */
+/** The dashboard's filter for service logos: grey, and inverted on the dark theme so black logos turn white. */
+private fun logoFilter(light: Boolean): androidx.compose.ui.graphics.ColorFilter {
+    val s = if (light) 1f else -1f
+    val add = if (light) 0f else 255f
+    val row = listOf(0.2126f * s, 0.7152f * s, 0.0722f * s, 0f, add)
+    return androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+        androidx.compose.ui.graphics.ColorMatrix((row + row + row + listOf(0f, 0f, 0f, 1f, 0f)).toFloatArray()),
+    )
+}
+
+private val LogoOnDark = logoFilter(light = false)
+private val LogoOnLight = logoFilter(light = true)
+
+/**
+ * Service logo, by its id: Control D's own file, as on the dashboard, else one bundled with the app for services it has
+ * no logo for (from Simple Icons). Shows a letter while loading or when there's neither.
+ */
 @Composable
 fun ServiceIcon(pk: String, name: String, tint: Color, size: Int = 36) {
-    // 0 = loading, 1 = loaded, 2 = failed
-    var state by remember(pk) { mutableIntStateOf(0) }
+    val sources = remember(pk) { listOf("https://assets.controld.com/icons/services/svg/$pk.svg", "file:///android_asset/service_icons/$pk.svg") }
+    var source by remember(pk) { mutableIntStateOf(0) }
+    var loaded by remember(pk) { mutableStateOf(false) }
     Box(contentAlignment = Alignment.Center) {
-        if (state != 1) LetterAvatar(name, tint, size)
-        if (state != 2) {
+        if (!loaded) LetterAvatar(name, tint, size)
+        sources.getOrNull(source)?.let { url ->
             Box(
-                Modifier.size(size.dp).clip(CircleShape).background(if (state == 1) Palette.CardHigh else Color.Transparent),
+                Modifier.size(size.dp).clip(CircleShape).background(if (loaded) Palette.CardHigh else Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
-                val ctx = LocalContext.current
-                val light = Palette.light
-                val request = remember(pk, light) {
-                    coil3.request.ImageRequest.Builder(ctx)
-                        .data("https://assets.controld.com/icons/services/svg/$pk.svg")
-                        // Logos draw with currentColor: light on dark, dark on light (like the web dashboard).
-                        // (CSS instead of a tint so logos that embed a bitmap keep their colours.)
-                        .css(if (light) "svg { color: #0E1018; }" else "svg { color: #E8EBF7; }")
-                        .memoryCacheKey("svc-$pk-${if (light) "l" else "d"}")
-                        .build()
-                }
                 coil3.compose.AsyncImage(
-                    model = request,
+                    model = url,
                     contentDescription = name,
-                    onSuccess = { state = 1 },
-                    onError = { state = 2 },
+                    onSuccess = { loaded = true },
+                    onError = { source++ },
+                    colorFilter = if (Palette.light) LogoOnLight else LogoOnDark,
                     modifier = Modifier.size((size * 0.6f).dp),
                 )
             }
