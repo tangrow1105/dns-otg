@@ -489,6 +489,7 @@ internal fun SelectBox(label: String, enabled: Boolean = true, onClick: () -> Un
 
 @Composable
 private fun ProfileOptionsTab(pid: String, profile: Profile?, onChanged: () -> Unit) {
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val session = LocalSession.current
     val runner = rememberRunner()
     val loader = rememberLoader(pid) {
@@ -669,8 +670,13 @@ private fun ProfileOptionsTab(pid: String, profile: Profile?, onChanged: () -> U
                     control = {
                         CdSwitch(paused, { checked ->
                             if (checked) runner.run("Disabled for ${duration.first}", onDone = onChanged) {
-                                session.api.pauseProfile(pid, System.currentTimeMillis() / 1000 + duration.second)
-                            } else runner.run("Profile re-enabled", onDone = onChanged) { session.api.pauseProfile(pid, 0) }
+                                val until = System.currentTimeMillis() / 1000 + duration.second
+                                session.api.pauseProfile(pid, until)
+                                com.controldmanager.app.widget.pausedInApp(appCtx, pid, until)
+                            } else runner.run("Profile re-enabled", onDone = onChanged) {
+                                session.api.pauseProfile(pid, 0)
+                                com.controldmanager.app.widget.pausedInApp(appCtx, pid, 0)
+                            }
                         }, busy = runner.busy)
                     },
                     below = {

@@ -31,12 +31,14 @@ internal data class WidgetTheme(
     val bg: Color, val pill: Color, val text: Color, val muted: Color,
     val blocked: Color = BlockedColor, val bypassed: Color = BypassedColor, val redirected: Color = RedirectedColor,
     val mono: Boolean = false,
+    /** Good, and worth a look. */
+    val accent: Color = Color(0xFF2FD8A2), val warn: Color = Color(0xFFF5A524),
 ) {
     companion object {
         /** The app's own palette. */
         fun app(dark: Boolean) =
             if (dark) WidgetTheme(Color(0xFF111628), Color(0xFF1A2038), Color(0xFFE8EBF7), Color(0xFF8B93B3))
-            else WidgetTheme(Color(0xFFFFFFFF), Color(0xFFF2F3F8), Color(0xFF0E1018), Color(0xFF656A7A))
+            else WidgetTheme(Color(0xFFFFFFFF), Color(0xFFF2F3F8), Color(0xFF0E1018), Color(0xFF656A7A), accent = Color(0xFF18A53A), warn = Color(0xFFC77700))
 
         /** Android 12's colours from the wallpaper; the app's palette before that. */
         fun wallpaper(ctx: Context, dark: Boolean): WidgetTheme {
@@ -48,7 +50,7 @@ internal data class WidgetTheme(
                 pill = c(if (dark) android.R.color.system_accent2_700 else android.R.color.system_accent2_100),
                 text = c(if (dark) android.R.color.system_accent1_50 else android.R.color.system_accent1_900),
                 muted = c(if (dark) android.R.color.system_accent2_200 else android.R.color.system_accent2_600),
-                blocked = main, bypassed = main.copy(alpha = 0.28f), redirected = main.copy(alpha = 0.58f), mono = true,
+                blocked = main, bypassed = main.copy(alpha = 0.28f), redirected = main.copy(alpha = 0.58f), mono = true, accent = main, warn = main,
             )
         }
 

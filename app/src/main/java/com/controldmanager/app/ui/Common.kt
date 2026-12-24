@@ -151,23 +151,44 @@ object OpenRequest {
     const val EXTRA_SECONDS = "dnsotg.stats_seconds"
     const val EXTRA_ENDPOINT = "dnsotg.stats_endpoint"
     const val EXTRA_PROFILE = "dnsotg.stats_profile"
+    const val EXTRA_CATEGORY = "dnsotg.stats_category"
+    const val EXTRA_SEARCH = "dnsotg.log_search"
+    const val EXTRA_ROUTE = "dnsotg.route"
     var statsRange by mutableStateOf<Pair<String, Long>?>(null)
         private set
-    /** Endpoint and profile ids; both null for everything. */
-    var statsFor by mutableStateOf<Pair<String?, String?>?>(null)
+    /** What Statistics should be limited to; all null for everything. */
+    class StatsFor(val endpointId: String?, val profileId: String?, val category: String?)
+    var statsFor by mutableStateOf<StatsFor?>(null)
+        private set
+    /** Opens the activity log on this search instead of Statistics. */
+    var logSearch by mutableStateOf<String?>(null)
+        private set
+    /** A tab, or a profile's or endpoint's page. */
+    var route by mutableStateOf<String?>(null)
         private set
 
-    fun stats(label: String, seconds: Long, endpointId: String? = null, profileId: String? = null) {
-        statsFor = endpointId to profileId
+    fun stats(label: String, seconds: Long, endpointId: String? = null, profileId: String? = null, category: String? = null, search: String? = null) {
+        logSearch = search
+        statsFor = if (search == null) StatsFor(endpointId, profileId, category) else null
         statsRange = label to seconds
     }
 
     fun rangeTaken() { statsRange = null }
     fun scopeTaken() { statsFor = null }
+    fun searchTaken() { logSearch = null }
+    fun routeTaken() { route = null }
 
     fun from(intent: android.content.Intent?) {
+        // Other apps can start this activity too, so only the pages widgets open are accepted.
+        intent?.getStringExtra(EXTRA_ROUTE)?.let { r ->
+            if (Regex("(home|profiles|endpoints|analytics)|(profile|resolvers)/[A-Za-z0-9_-]+").matches(r)) route = r
+            intent.removeExtra(EXTRA_ROUTE)
+        }
         val label = intent?.getStringExtra(EXTRA_RANGE) ?: return
-        stats(label, intent.getLongExtra(EXTRA_SECONDS, 86_400), intent.getStringExtra(EXTRA_ENDPOINT), intent.getStringExtra(EXTRA_PROFILE))
+        stats(
+            label, intent.getLongExtra(EXTRA_SECONDS, 86_400), intent.getStringExtra(EXTRA_ENDPOINT), intent.getStringExtra(EXTRA_PROFILE),
+            intent.getStringExtra(EXTRA_CATEGORY), intent.getStringExtra(EXTRA_SEARCH),
+        )
         intent.removeExtra(EXTRA_RANGE)
     }
 }

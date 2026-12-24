@@ -86,20 +86,23 @@ class WidgetConfigActivity : ComponentActivity() {
         val options = manager.getAppWidgetOptions(widgetId)
         val wDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
         val hDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        val kind = WidgetKind.entries.firstOrNull { it.receiver.name == info.provider.className } ?: WidgetKind.STATS
         val layout = when {
             wDp > 0 && hDp > 0 -> widgetLayout(wDp.toFloat(), hDp.toFloat())
             info.provider.className.endsWith("LargeReceiver") -> WidgetLayout.LARGE
             info.provider.className.endsWith("WideReceiver") -> WidgetLayout.MEDIUM
+            kind != WidgetKind.STATS -> widgetLayout(kind.wDp.toFloat(), kind.hDp.toFloat())
             else -> WidgetLayout.SMALL
         }
         val glanceId = GlanceAppWidgetManager(this).getGlanceIdBy(widgetId)
         lifecycleScope.launch {
             val state = getAppWidgetState(this@WidgetConfigActivity, PreferencesGlanceStateDefinition, glanceId)
             val saved = state.widgetConfig()
-            val shown = parseStats(state[WidgetKeys.data])
+            val shown = if (kind == WidgetKind.STATS) parseStats(state[WidgetKeys.data]) else null
+            val info = state[WidgetKeys.data]?.takeIf { kind != WidgetKind.STATS }?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
             setContent {
                 CdTheme {
-                    ConfigScreen(saved, shown, layout, signedIn = TokenStore.load(this@WidgetConfigActivity) != null) { cfg ->
+                    ConfigScreen(kind, saved, shown, info, layout, signedIn = TokenStore.load(this@WidgetConfigActivity) != null) { cfg ->
                         lifecycleScope.launch {
                             updateAppWidgetState(this@WidgetConfigActivity, glanceId) { p ->
                                 p[WidgetKeys.metric] = cfg.metric
@@ -115,10 +118,16 @@ class WidgetConfigActivity : ComponentActivity() {
                                 p[WidgetKeys.radius] = cfg.radius
                                 p[WidgetKeys.padH] = cfg.padH
                                 p[WidgetKeys.padV] = cfg.padV
+                                p[WidgetKeys.confirm] = cfg.confirm
+                                p[WidgetKeys.notify] = cfg.notify
                                 p[WidgetKeys.configVersion] = System.currentTimeMillis()
-                                p.remove(WidgetKeys.data); p.remove(WidgetKeys.error); p.remove(WidgetKeys.updated)
+                                // Looks alone don't need a new load; for the rest, the old numbers would be for the old choices.
+                                if (cfg.range != saved.range || cfg.metric != saved.metric || cfg.profileId != saved.profileId || cfg.endpointId != saved.endpointId) {
+                                    p.remove(WidgetKeys.data); p.remove(WidgetKeys.updated)
+                                }
+                                p.remove(WidgetKeys.error)
                             }
-                            StatsWidget().update(this@WidgetConfigActivity, glanceId)
+                            kind.widget().update(this@WidgetConfigActivity, glanceId)
                             setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
                             finish()
                         }
@@ -129,7 +138,8 @@ class WidgetConfigActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ConfigScreen(initial: WidgetConfig, shown: WidgetStats?, layout: WidgetLayout, signedIn: Boolean, onSave: (WidgetConfig) -> Unit) {
+    private fun ConfigScreen(
+        kind: WidgetKind, initial: WidgetConfig, shown: WidgetStats?, info: org.json.JSONObject?, layout: WidgetLayout, signedIn: Boolean, onSave: (WidgetConfig) -> Unit) {
         var cfg by remember { mutableStateOf(initial) }
         var pick by remember { mutableStateOf<String?>(null) }
         val api = remember { TokenStore.load(this)?.let { (t, org) -> ControlDApi(t, org) } }
@@ -143,7 +153,12 @@ class WidgetConfigActivity : ComponentActivity() {
         // The preview shows the real numbers for the chosen period and traffic (sample ones until they arrive).
         var stats by remember { mutableStateOf(shown) }
         LaunchedEffect(cfg.range, cfg.profileId, cfg.endpointId) {
-            if (signedIn) runCatching { loadStats(this@WidgetConfigActivity, cfg) }.onSuccess { stats = it }
+            if (signedIn && kind == WidgetKind.STATS) runCatching { loadStats(this@WidgetConfigActivity, cfg) }.onSuccess { stats = it }
+        }
+        var data by remember { mutableStateOf(info ?: sampleData(kind)) }
+        LaunchedEffect(cfg.range, cfg.metric, cfg.profileId, cfg.endpointId) {
+            // Not for a widget that's already showing these very choices.
+            if (signedIn && kind != WidgetKind.STATS && (info == null || cfg != initial)) runCatching { kind.load(this@WidgetConfigActivity, cfg, null) }.onSuccess { data = it }
         }
         val dark = widgetDark(this, cfg.colours) ?: isSystemInDarkTheme()
         // The screen is the app's background with one rounded window cut out, where the home screen wallpaper
@@ -176,7 +191,10 @@ class WidgetConfigActivity : ComponentActivity() {
                 ) {
                     // A margin around the widget, so it sits on the wallpaper rather than filling the card.
                     Box(Modifier.padding(horizontal = 22.dp, vertical = 18.dp), contentAlignment = Alignment.Center) {
-                        WidgetPreview(cfg, stats ?: SampleStats, layout, WidgetTheme.of(this@WidgetConfigActivity, cfg.colours, dark))
+                        if (kind != WidgetKind.STATS) {
+                            val (w, h) = when (layout) { WidgetLayout.SMALL -> 170 to 170; WidgetLayout.MEDIUM -> 330 to 170; WidgetLayout.LARGE -> 330 to 330 }
+                            InfoPreview(kind, cfg, data, w, h, dark)
+                        } else WidgetPreview(cfg, stats ?: SampleStats, layout, WidgetTheme.of(this@WidgetConfigActivity, cfg.colours, dark))
                     }
                 }
                 Spacer(Modifier.height(20.dp))
@@ -191,17 +209,36 @@ class WidgetConfigActivity : ComponentActivity() {
                         return@Column
                     }
                     // What and when: each row names the setting, with its value in green beneath, as the launcher's lists.
-                    GroupRow(
-                        "Show", first = true, last = false, subtitle = WidgetMetrics.first { it.first == cfg.metric }.second,
-                        subtitleColor = Palette.Teal, fill = Palette.Card,
-                    ) { pick = "metric" }
-                    GroupRow("Time range", first = false, last = false, subtitle = rangeName(cfg.range), subtitleColor = Palette.Teal, fill = Palette.Card) { pick = "range" }
-                    GroupRow("Profile", first = false, last = false, subtitle = cfg.profileName ?: "All profiles", subtitleColor = Palette.Teal, fill = Palette.Card) { pick = "profile" }
-                    GroupRow("Endpoint", first = false, last = false, subtitle = cfg.endpointName ?: "All endpoints", subtitleColor = Palette.Teal, fill = Palette.Card) { pick = "endpoint" }
-                    GroupRow(
-                        "Colours", first = false, last = true, subtitle = (colourNames.firstOrNull { it.first == cfg.colours } ?: colourNames.first()).second,
-                        subtitleColor = Palette.Teal, fill = Palette.Card,
-                    ) { pick = "colours" }
+                    val metrics = if (kind == WidgetKind.TOP) WidgetMetrics.filter { it.first != "total" } else WidgetMetrics
+                    val traffic = kind == WidgetKind.STATS || kind == WidgetKind.TOP || kind == WidgetKind.CATEGORIES
+                    val rows = buildList {
+                        if (kind == WidgetKind.STATS || kind == WidgetKind.TOP) add(Triple("Show", (metrics.firstOrNull { it.first == cfg.metric } ?: metrics.first()).second, "metric"))
+                        if (traffic) add(Triple("Time range", rangeName(cfg.range), "range"))
+                        if (kind == WidgetKind.PAUSE) add(Triple("Profile", cfg.profileName ?: data.optString("name").ifBlank { "Choose a profile" }, "profile"))
+                        if (traffic) add(Triple("Profile", cfg.profileName ?: "All profiles", "profile"))
+                        if (traffic) add(Triple("Endpoint", cfg.endpointName ?: "All endpoints", "endpoint"))
+                        add(Triple("Colours", (colourNames.firstOrNull { it.first == cfg.colours } ?: colourNames.first()).second, "colours"))
+                    }
+                    rows.forEachIndexed { i, (title, value, key) ->
+                        GroupRow(title, first = i == 0, last = i == rows.lastIndex, subtitle = value, subtitleColor = Palette.Teal, fill = Palette.Card) { pick = key }
+                    }
+                    if (kind == WidgetKind.PAUSE) {
+                        val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+                            cfg = cfg.copy(notify = ok)
+                        }
+                        fun setNotify(on: Boolean) {
+                            if (on && !canNotify(this@WidgetConfigActivity)) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else cfg = cfg.copy(notify = on)
+                        }
+                        SectionHeader("Pausing")
+                        GroupRow(
+                            "Ask before pausing", first = true, last = false, fill = Palette.Card, subtitle = "Pausing takes a second tap, against accidents",
+                            trailing = { CdSwitch(cfg.confirm, { cfg = cfg.copy(confirm = it) }) },
+                        ) { cfg = cfg.copy(confirm = !cfg.confirm) }
+                        GroupRow(
+                            "Show a countdown notification", first = false, last = true, fill = Palette.Card, subtitle = "With a Resume button, also on the lock screen",
+                            trailing = { CdSwitch(cfg.notify, { setNotify(it) }) },
+                        ) { setNotify(!cfg.notify) }
+                    }
                     // Background: on or off, then its effect and its shape (as the launcher's own background settings).
                     SectionHeader("Background")
                     GroupRow(
@@ -242,7 +279,7 @@ class WidgetConfigActivity : ComponentActivity() {
             }
         }
         when (pick) {
-            "metric" -> PickerDialog("Show", WidgetMetrics, label = { it.second }, selected = { it.first == cfg.metric }, onDismiss = { pick = null }) {
+            "metric" -> PickerDialog("Show", if (kind == WidgetKind.TOP) WidgetMetrics.filter { it.first != "total" } else WidgetMetrics, label = { it.second }, selected = { it.first == cfg.metric }, onDismiss = { pick = null }) {
                 cfg = cfg.copy(metric = it.first)
             }
             "range" -> PickerDialog("Time range", WidgetRanges.map { it.first }, label = { rangeName(it) }, selected = { it == cfg.range }, onDismiss = { pick = null }) {
@@ -254,7 +291,7 @@ class WidgetConfigActivity : ComponentActivity() {
                 cfg = if (it.first == WALLPAPER) cfg.copy(colours = it.first, bgColor = "auto") else cfg.copy(colours = it.first)
             }
             "profile" -> PickerDialog(
-                "Profile", listOf<Pair<String, String>?>(null) + profiles.orEmpty(), label = { it?.second ?: "All profiles" },
+                "Profile", (if (kind == WidgetKind.PAUSE) emptyList() else listOf<Pair<String, String>?>(null)) + profiles.orEmpty(), label = { it?.second ?: "All profiles" },
                 selected = { it?.first == cfg.profileId }, onDismiss = { pick = null },
             ) { cfg = cfg.copy(profileId = it?.first, profileName = it?.second) }
             "endpoint" -> PickerDialog(

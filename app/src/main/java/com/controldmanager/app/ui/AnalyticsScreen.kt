@@ -132,7 +132,7 @@ fun AnalyticsScreen(nav: NavHostController) {
     LaunchedEffect(OpenRequest.statsRange) {
         val (label, seconds) = OpenRequest.statsRange ?: return@LaunchedEffect
         OpenRequest.rangeTaken()
-        tab = 0
+        tab = if (OpenRequest.logSearch != null) 1 else 0
         rangeIdx = TimeRange.presets.indexOfFirst { it.label == label }
         range = if (rangeIdx >= 0) TimeRange.presets[rangeIdx] else TimeRange(label, seconds)
     }
@@ -278,11 +278,12 @@ private fun StatisticsView(region: String, range: TimeRange, onRefresh: () -> Un
     val profiles = rememberLoader { runCatching { session.api.profiles() }.getOrDefault(emptyList()) }
     // Opened from a widget: its endpoint and profile, once the lists they're picked from are here.
     LaunchedEffect(OpenRequest.statsFor, devices.data, profiles.data) {
-        val (endpointId, profileId) = OpenRequest.statsFor ?: return@LaunchedEffect
+        val want = OpenRequest.statsFor ?: return@LaunchedEffect
         val d = devices.data ?: return@LaunchedEffect
         val p = profiles.data ?: return@LaunchedEffect
-        endpoint = d.firstOrNull { it.pk == endpointId }
-        profile = p.firstOrNull { it.pk == profileId }
+        endpoint = d.firstOrNull { it.pk == want.endpointId }
+        profile = p.firstOrNull { it.pk == want.profileId }
+        category = want.category
         OpenRequest.scopeTaken()
     }
     val services = rememberLoader { runCatching { session.allServices() }.getOrDefault(emptyMap()) }
@@ -1030,6 +1031,10 @@ private fun ActivityLogView(
     }
     val listState = rememberLazyListState()
 
+    // Opened from a widget for one domain.
+    LaunchedEffect(OpenRequest.logSearch) {
+        OpenRequest.logSearch?.let { search.query = it; search.open = true; OpenRequest.searchTaken() }
+    }
     // Search runs on the server (searchQuestion), shortly after typing stops.
     LaunchedEffect(q) {
         if (q.trim() != query.search) {

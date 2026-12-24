@@ -3,6 +3,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Only for the Pause widget's optional countdown, asked for when it's switched on there. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Works with a keyboard and mouse or trackpad too (laptops such as Googlebooks, Chromebooks, desktop mode). -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
@@ -91,5 +94,70 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_large" />
         </receiver>
+        <receiver
+            android:name=".widget.ConnectionReceiver"
+            android:exported="true"
+            android:label="@string/widget_connection_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_connection" />
+        </receiver>
+        <receiver
+            android:name=".widget.LatencyReceiver"
+            android:exported="true"
+            android:label="@string/widget_latency_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_latency" />
+        </receiver>
+        <receiver
+            android:name=".widget.PauseReceiver"
+            android:exported="true"
+            android:label="@string/widget_pause_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pause" />
+        </receiver>
+        <receiver
+            android:name=".widget.TopReceiver"
+            android:exported="true"
+            android:label="@string/widget_top_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_top" />
+        </receiver>
+        <receiver
+            android:name=".widget.CategoriesReceiver"
+            android:exported="true"
+            android:label="@string/widget_categories_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_categories" />
+        </receiver>
+        <receiver
+            android:name=".widget.EndpointsReceiver"
+            android:exported="true"
+            android:label="@string/widget_endpoints_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_endpoints" />
+        </receiver>
+        <receiver
+            android:name=".widget.DigestReceiver"
+            android:exported="true"
+            android:label="@string/widget_digest_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_digest" />
+        </receiver>
+        <!-- When a pause ends, and Resume in its notification. -->
+        <receiver android:name=".widget.PauseEventReceiver" android:exported="false" />
     </application>
 </manifest>

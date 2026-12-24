@@ -157,7 +157,7 @@ fun activityAge(lastActivity: Long, nowSec: Long = System.currentTimeMillis() / 
 }
 
 /** Bundled endpoint-type icon (assets/device_icons): brand logos from Simple Icons, the rest from Solar. */
-private fun deviceIconAsset(icon: String): String = when {
+internal fun deviceIconAsset(icon: String): String = when {
     icon == "mobile-ios" -> "ios"
     icon.startsWith("mobile") -> "android"
     icon == "desktop-windows" -> "windows"

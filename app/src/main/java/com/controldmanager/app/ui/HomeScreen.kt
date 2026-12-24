@@ -138,6 +138,8 @@ private suspend fun loadLink(ctx: Context, session: Session): DeviceLink {
     } catch (_: Exception) {
         return DeviceLink(false, null, null, null)
     }
+    // The latency widget's chart is made of the app's own readings.
+    dns.latencyMs?.let { com.controldmanager.app.widget.recordLatency(ctx, it) }
     // One missed check shouldn't raise an alarm: ask again, and look at Android's Private DNS, before saying "not using it".
     val resolver = dns.resolver ?: session.currentEndpointId(ctx, session.api.devices())
     return DeviceLink(true, resolver, dns.protocol, dns.latencyMs)

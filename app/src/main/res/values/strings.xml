@@ -7,4 +7,18 @@
     <string name="widget_large_description">Beta: a bigger chart, with what was blocked, bypassed and redirected</string>
     <string name="widget_wide_description">Beta: blocked share with an activity chart</string>
     <string name="share_label">Create rule</string>
+    <string name="widget_connection_label">DNS OTG connection</string>
+    <string name="widget_connection_description">Beta: whether this device uses Control D</string>
+    <string name="widget_latency_label">DNS OTG latency</string>
+    <string name="widget_latency_description">Beta: how fast Control D answers here</string>
+    <string name="widget_pause_label">DNS OTG pause</string>
+    <string name="widget_pause_description">Beta: pause a profile with one tap</string>
+    <string name="widget_top_label">DNS OTG top domains</string>
+    <string name="widget_top_description">Beta: the domains blocked most</string>
+    <string name="widget_categories_label">DNS OTG categories</string>
+    <string name="widget_categories_description">Beta: what kinds of sites your devices talk to</string>
+    <string name="widget_endpoints_label">DNS OTG endpoints</string>
+    <string name="widget_endpoints_description">Beta: which endpoints are active</string>
+    <string name="widget_digest_label">DNS OTG daily digest</string>
+    <string name="widget_digest_description">Beta: yesterday in a few plain sentences</string>
 </resources>

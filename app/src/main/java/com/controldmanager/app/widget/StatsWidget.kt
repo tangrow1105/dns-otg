@@ -1,7 +1,5 @@
 package com.controldmanager.app.widget
 
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
@@ -22,6 +20,7 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
@@ -34,7 +33,6 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
@@ -95,6 +93,9 @@ internal data class WidgetConfig(
     val radius: Int = 22,
     val padH: Int = 12,
     val padV: Int = 12,
+    /** Pause widget: ask for a second tap, and show the countdown as a notification. */
+    val confirm: Boolean = false,
+    val notify: Boolean = false,
 ) {
     val rangeSeconds: Long get() = WidgetRanges.firstOrNull { it.first == range }?.second ?: 86_400
 }
@@ -128,6 +129,11 @@ internal object WidgetKeys {
     val updated = longPreferencesKey("updated")
     val error = stringPreferencesKey("error")
     val refreshing = booleanPreferencesKey("refreshing")
+    val confirm = booleanPreferencesKey("confirm")
+    val notify = booleanPreferencesKey("notify")
+    /** Pause widget: the button waiting for its second tap (in minutes), and since when. */
+    val armed = intPreferencesKey("armed")
+    val armedAt = longPreferencesKey("armed_at")
 }
 
 internal fun Preferences.widgetConfig() = WidgetConfig(
@@ -144,6 +150,8 @@ internal fun Preferences.widgetConfig() = WidgetConfig(
     radius = this[WidgetKeys.radius] ?: 22,
     padH = this[WidgetKeys.padH] ?: 12,
     padV = this[WidgetKeys.padV] ?: 12,
+    confirm = this[WidgetKeys.confirm] ?: false,
+    notify = this[WidgetKeys.notify] ?: false,
 )
 
 /** The background colour as set, at the chosen alpha; null for "auto" (the theme's own). */
@@ -151,7 +159,7 @@ internal fun WidgetConfig.customBg(): Color? = bgColor.takeIf { it != "auto" }
     ?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() }
     ?.copy(alpha = opacity.coerceIn(0, 100) / 100f)
 
-private fun WidgetStats.toJson() = JSONObject()
+internal fun WidgetStats.toJson() = JSONObject()
     .put("b", blocked).put("p", bypassed).put("r", redirected).put("t", total)
     .put("sb", JSONArray(seriesBlocked)).put("sp", JSONArray(seriesBypassed)).put("sr", JSONArray(seriesRedirected))
     .toString()
@@ -165,20 +173,28 @@ internal fun parseStats(s: String?): WidgetStats? = s?.let {
 }
 
 /** Older than this, a shown widget loads again (Android wakes widgets about every 30 minutes). */
-private const val STALE_MS = 25 * 60_000L
+internal const val STALE_MS = 25 * 60_000L
 
 private class NotSignedIn : Exception("Sign in to DNS OTG to see your stats")
 
 /** The analytics region, kept so a widget update is a single request. Cleared on sign-in/out and region changes. */
 private fun regionPrefs(ctx: Context) = ctx.getSharedPreferences("dnsotg_widget", Context.MODE_PRIVATE)
 
-/** The same query-over-time call as Statistics' chart: one request gives the totals and the chart. */
-internal suspend fun loadStats(ctx: Context, cfg: WidgetConfig): WidgetStats {
+/** The signed-in account, as the widgets use it. */
+internal class WidgetAccount(val api: ControlDApi, val session: com.controldmanager.app.api.Session, val region: String)
+
+internal suspend fun widgetAccount(ctx: Context): WidgetAccount {
     val (token, org) = TokenStore.load(ctx) ?: throw NotSignedIn()
     val api = ControlDApi(token, org)
     val region = regionPrefs(ctx).getString("region", null)
         ?: (api.user().statsRegion ?: "america").also { regionPrefs(ctx).edit().putString("region", it).apply() }
-    val series = api.statSeries(region, TimeRange(cfg.range, cfg.rangeSeconds), StatScope(cfg.endpointId, cfg.profileId), buckets = 30)
+    return WidgetAccount(api, com.controldmanager.app.api.Session(api, org), region)
+}
+
+/** The same query-over-time call as Statistics' chart: one request gives the totals and the chart. */
+internal suspend fun loadStats(ctx: Context, cfg: WidgetConfig): WidgetStats {
+    val a = widgetAccount(ctx)
+    val series = a.api.statSeries(a.region, TimeRange(cfg.range, cfg.rangeSeconds), StatScope(cfg.endpointId, cfg.profileId), buckets = 30)
     fun at(p: com.controldmanager.app.api.SeriesPoint, vararg actions: Int) = actions.sumOf { p.counts[it] ?: 0L }
     val blocked = series.map { at(it, Do.BLOCK) }
     val bypassed = series.map { at(it, Do.BYPASS) }
@@ -187,35 +203,40 @@ internal suspend fun loadStats(ctx: Context, cfg: WidgetConfig): WidgetStats {
 }
 
 /** Widgets with a load running: a widget is drawn once for each of its sizes, and each would start its own. */
-private val loadingWidgets = java.util.Collections.synchronizedSet(mutableSetOf<GlanceId>())
+internal val loadingWidgets = java.util.Collections.synchronizedSet(mutableSetOf<GlanceId>())
 
 /** Bumped on sign-in/out and region changes, so a load that started before one of them runs again. */
 private val widgetEpoch = java.util.concurrent.atomic.AtomicInteger()
 
+/** A widget whose content is loaded by [refreshWidget] and kept as text in its state. */
+abstract class DataWidget : GlanceAppWidget() {
+    internal abstract suspend fun load(ctx: Context, cfg: WidgetConfig, before: String?): String
+}
+
 /** Loads the widget's numbers and redraws it; failures keep the last numbers and say why. */
-internal suspend fun refreshWidget(ctx: Context, id: GlanceId) {
+internal suspend fun refreshWidget(ctx: Context, id: GlanceId, widget: DataWidget) {
     if (!loadingWidgets.add(id)) return
     var done = false
     try {
         updateAppWidgetState(ctx, id) { it[WidgetKeys.refreshing] = true }
-        StatsWidget().update(ctx, id)
+        widget.update(ctx, id)
         while (!done) {
             val prefs = getAppWidgetState(ctx, PreferencesGlanceStateDefinition, id)
             val epoch = widgetEpoch.get()
-            val result = runCatching { loadStats(ctx, prefs.widgetConfig()) }
+            val result = runCatching { widget.load(ctx, prefs.widgetConfig(), prefs[WidgetKeys.data]) }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             updateAppWidgetState(ctx, id) { p ->
                 // New settings or another account while it loaded: these numbers are for the old ones, so load again.
                 if (p[WidgetKeys.configVersion] != prefs[WidgetKeys.configVersion] || epoch != widgetEpoch.get()) return@updateAppWidgetState
                 p[WidgetKeys.refreshing] = false
                 p[WidgetKeys.updated] = System.currentTimeMillis()
-                result.onSuccess { p[WidgetKeys.data] = it.toJson(); p.remove(WidgetKeys.error) }
+                result.onSuccess { p[WidgetKeys.data] = it; p.remove(WidgetKeys.error) }
                 result.onFailure { p[WidgetKeys.error] = if (it is NotSignedIn) it.message.orEmpty() else "Couldn't update" }
                 if (result.exceptionOrNull() is NotSignedIn) p.remove(WidgetKeys.data)
                 done = true
             }
         }
-        StatsWidget().update(ctx, id)
+        widget.update(ctx, id)
     } finally {
         // Stopped mid-load (the widget's session timed out): say so rather than "Updating…", and count it as a try,
         // so the widget doesn't start loading again straight away. The widget may be gone, hence runCatching.
@@ -226,7 +247,7 @@ internal suspend fun refreshWidget(ctx: Context, id: GlanceId) {
                     p[WidgetKeys.updated] = System.currentTimeMillis()
                     p[WidgetKeys.error] = "Couldn't update"
                 }
-                StatsWidget().update(ctx, id)
+                widget.update(ctx, id)
             }
         }
         loadingWidgets.remove(id)
@@ -242,26 +263,24 @@ fun refreshAllWidgets(ctx: Context) {
     widgetEpoch.incrementAndGet()
     widgetScope.launch {
         runCatching {
-            GlanceAppWidgetManager(app).getGlanceIds(StatsWidget::class.java).forEach { refreshWidget(app, it) }
-            StatsWidget().updateAll(app)
+            // Side by side: one slow or failing widget shouldn't hold up the others.
+            kotlinx.coroutines.supervisorScope {
+                WidgetKind.entries.forEach { kind ->
+                    val widget = kind.widget()
+                    GlanceAppWidgetManager(app).getGlanceIds(widget::class.java).forEach { id -> launch { runCatching { refreshWidget(app, id, widget) } } }
+                }
+            }
         }
     }
 }
 
-/** The sizes offered in Preferences and the launcher's widget list. */
-enum class WidgetSize(internal val receiver: Class<out GlanceAppWidgetReceiver>) {
-    SMALL(StatsWidgetSmallReceiver::class.java), MEDIUM(StatsWidgetWideReceiver::class.java), LARGE(StatsWidgetLargeReceiver::class.java)
-}
-
-/** Asks the launcher to place a widget (one tap); false when it can't, so the caller can explain the long-press way. */
-fun pinWidget(ctx: Context, size: WidgetSize): Boolean {
-    val m = AppWidgetManager.getInstance(ctx)
-    if (!m.isRequestPinAppWidgetSupported) return false
-    return runCatching { m.requestPinAppWidget(ComponentName(ctx, size.receiver), null, null) }.getOrDefault(false)
-}
-
 class RefreshWidgetAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) = refreshWidget(context, glanceId)
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val kind = WidgetKind.entries.firstOrNull { it.name == parameters[KIND] } ?: WidgetKind.STATS
+        refreshWidget(context, glanceId, kind.widget())
+    }
+
+    companion object { val KIND = ActionParameters.Key<String>("kind") }
 }
 
 /** The 2×2 (blocked %) widget; the same widget grows into the chart layout when made wide enough. */
@@ -279,10 +298,12 @@ class StatsWidgetLargeReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = StatsWidget()
 }
 
-class StatsWidget : GlanceAppWidget() {
+class StatsWidget : DataWidget() {
     // The real size (not the nearest of a few), so the chart can be drawn to fit instead of stretched.
     override val sizeMode = SizeMode.Exact
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
+
+    internal override suspend fun load(ctx: Context, cfg: WidgetConfig, before: String?) = loadStats(ctx, cfg).toJson()
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
@@ -291,14 +312,12 @@ class StatsWidget : GlanceAppWidget() {
             // Loads when first shown, after a settings change, and when Android wakes a widget whose numbers are old.
             LaunchedEffect(prefs[WidgetKeys.configVersion], stats == null) {
                 val age = System.currentTimeMillis() - (prefs[WidgetKeys.updated] ?: 0L)
-                if (stats == null && prefs[WidgetKeys.error] == null || age > STALE_MS) refreshWidget(context, id)
+                if (stats == null && prefs[WidgetKeys.error] == null || age > STALE_MS) refreshWidget(context, id, this@StatsWidget)
             }
             val cfg = prefs.widgetConfig()
             // Only while a load really runs: one cut off when the app was closed leaves the flag behind.
             val refreshing = prefs[WidgetKeys.refreshing] == true && id in loadingWidgets
-            // Wallpaper colours are read when the widget is drawn, so they're for the phone's theme at that moment.
-            val dark = widgetDark(context, cfg.colours) ?: if (cfg.colours == WALLPAPER) phoneIsDark(context) else null
-            val c = WidgetColors(dark, WidgetTheme.of(context, cfg.colours, true), WidgetTheme.of(context, cfg.colours, false), cfg.opacity)
+            val c = widgetColors(context, cfg)
             WidgetContent(context, cfg, stats, prefs[WidgetKeys.error], refreshing, prefs[WidgetKeys.updated] ?: System.currentTimeMillis(), c)
         }
     }
@@ -310,7 +329,13 @@ internal fun widgetDark(ctx: Context, colours: String): Boolean? {
     return when (mode) { "light" -> false; "dark" -> true; else -> null }
 }
 
-private class WidgetColors(dark: Boolean?, private val d: WidgetTheme, private val l: WidgetTheme, opacity: Int) {
+/** Wallpaper colours are read when the widget is drawn, so they're for the phone's theme at that moment. */
+internal fun widgetColors(ctx: Context, cfg: WidgetConfig, fixedDark: Boolean? = null): WidgetColors {
+    val dark = fixedDark ?: widgetDark(ctx, cfg.colours) ?: if (cfg.colours == WALLPAPER) phoneIsDark(ctx) else null
+    return WidgetColors(dark, WidgetTheme.of(ctx, cfg.colours, true), WidgetTheme.of(ctx, cfg.colours, false), cfg.opacity)
+}
+
+internal class WidgetColors(private val dark: Boolean?, private val d: WidgetTheme, private val l: WidgetTheme, opacity: Int) {
     private val pick: ((WidgetTheme) -> Color) -> ColorProvider = { f ->
         when (dark) {
             true -> ColorProvider(f(d))
@@ -324,6 +349,14 @@ private class WidgetColors(dark: Boolean?, private val d: WidgetTheme, private v
     val pill = pick { it.pill }
     val text = pick { it.text }
     val muted = pick { it.muted }
+    val accent = pick { it.accent }
+    val warn = pick { it.warn }
+    val accentSoft = pick { it.accent.copy(alpha = 0.15f) }
+    val warnSoft = pick { it.warn.copy(alpha = 0.15f) }
+    val mutedSoft = pick { it.muted.copy(alpha = 0.15f) }
+
+    /** One fixed colour, for the places that can't switch with the phone's theme. */
+    fun now(ctx: Context, f: (WidgetTheme) -> Color): Color = f(if (dark ?: phoneIsDark(ctx)) d else l)
 }
 
 internal fun metricCount(cfg: WidgetConfig, s: WidgetStats) = when (cfg.metric) {
@@ -339,16 +372,8 @@ private fun WidgetContent(
 ) {
     val size = LocalSize.current
     // Tapping opens Statistics as the widget shows it: same period, endpoint and profile.
-    val open = remember(cfg.range, cfg.endpointId, cfg.profileId) {
-        Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra(OpenRequest.EXTRA_RANGE, cfg.range).putExtra(OpenRequest.EXTRA_SECONDS, cfg.rangeSeconds)
-            .putExtra(OpenRequest.EXTRA_ENDPOINT, cfg.endpointId).putExtra(OpenRequest.EXTRA_PROFILE, cfg.profileId)
-    }
-    val bg: ColorProvider = when {
-        !cfg.background -> ColorProvider(Color.Transparent)
-        else -> cfg.customBg()?.let { ColorProvider(it) } ?: c.bg
-    }
+    val open = remember(cfg.range, cfg.endpointId, cfg.profileId) { openStats(context, cfg) }
+    val bg = widgetBackground(cfg, c)
     // The room inside the padding, and under the header.
     val w = (size.width.value - cfg.padH * 2).coerceAtLeast(60f)
     val h = (size.height.value - cfg.padV * 2 - HEADER_DP).coerceAtLeast(40f)
@@ -387,34 +412,56 @@ private fun WidgetContent(
 }
 
 // Fixed heights and widths in dp, so the chart knows how much room is left for it.
-private const val HEADER_DP = 26f
+internal const val HEADER_DP = 26f
 private const val LEFT_DP = 124f
 private const val LEGEND_DP = 18f
-private const val AXIS_DP = 14f
+internal const val AXIS_DP = 14f
 private const val ROW_DP = 21f
 
-/** App icon and name (what the widget is limited to), the time range and the refresh button. */
+internal fun widgetBackground(cfg: WidgetConfig, c: WidgetColors): ColorProvider =
+    if (!cfg.background) ColorProvider(Color.Transparent) else cfg.customBg()?.let { ColorProvider(it) } ?: c.bg
+
+/** Opens the app at [route] (a tab, "profile/…" or "resolvers/…"). */
+internal fun openApp(ctx: Context, route: String? = null): Intent = Intent(ctx, MainActivity::class.java)
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    .apply { route?.let { putExtra(OpenRequest.EXTRA_ROUTE, it) } }
+
+/** Opens Statistics for the widget's period, endpoint and profile, optionally on a [category]; or the log for a [search]. */
+internal fun openStats(ctx: Context, cfg: WidgetConfig, category: String? = null, search: String? = null): Intent = openApp(ctx)
+    .putExtra(OpenRequest.EXTRA_RANGE, cfg.range).putExtra(OpenRequest.EXTRA_SECONDS, cfg.rangeSeconds)
+    .putExtra(OpenRequest.EXTRA_ENDPOINT, cfg.endpointId).putExtra(OpenRequest.EXTRA_PROFILE, cfg.profileId)
+    .putExtra(OpenRequest.EXTRA_CATEGORY, category).putExtra(OpenRequest.EXTRA_SEARCH, search)
+
 @Composable
-private fun Header(cfg: WidgetConfig, refreshing: Boolean, failed: Boolean, c: WidgetColors) {
+private fun Header(cfg: WidgetConfig, refreshing: Boolean, failed: Boolean, c: WidgetColors) =
+    TitleRow(cfg.endpointName ?: cfg.profileName ?: "DNS OTG", if (refreshing) "…" else cfg.range, failed && !refreshing, WidgetKind.STATS, c)
+
+/** App icon and title, a small pill (the time range, or when it was checked) and the refresh button. */
+@Composable
+internal fun TitleRow(title: String, pill: String?, failed: Boolean, kind: WidgetKind, c: WidgetColors) {
     Row(GlanceModifier.fillMaxWidth().height(HEADER_DP.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(ImageProvider(R.drawable.app_logo), null, GlanceModifier.size(16.dp))
         Spacer(GlanceModifier.width(5.dp))
-        Text(
-            cfg.endpointName ?: cfg.profileName ?: "DNS OTG", maxLines = 1,
-            style = TextStyle(color = c.text, fontSize = 12.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.defaultWeight(),
-        )
-        if (failed && !refreshing) Text("Couldn't update ", style = TextStyle(color = c.muted, fontSize = 11.sp), maxLines = 1)
-        Box(GlanceModifier.cornerRadius(8.dp).background(c.pill).padding(horizontal = 6.dp, vertical = 1.dp)) {
-            Text(if (refreshing) "…" else cfg.range, style = TextStyle(color = c.muted, fontSize = 11.sp))
-        }
+        Text(title, maxLines = 1, style = TextStyle(color = c.text, fontSize = 12.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.defaultWeight())
+        if (failed) Text("Couldn't update ", style = TextStyle(color = c.muted, fontSize = 11.sp), maxLines = 1)
+        pill?.let { WidgetPill(it, c) }
         Spacer(GlanceModifier.width(2.dp))
-        RefreshButton(c)
+        RefreshButton(kind, c)
     }
 }
 
 @Composable
-private fun RefreshButton(c: WidgetColors) {
-    Box(GlanceModifier.size(26.dp).cornerRadius(13.dp).clickable(actionRunCallback<RefreshWidgetAction>()), contentAlignment = Alignment.Center) {
+internal fun WidgetPill(text: String, c: WidgetColors) {
+    Box(GlanceModifier.cornerRadius(8.dp).background(c.pill).padding(horizontal = 6.dp, vertical = 1.dp)) {
+        Text(text, style = TextStyle(color = c.muted, fontSize = 11.sp), maxLines = 1)
+    }
+}
+
+internal fun refreshAction(kind: WidgetKind) = actionRunCallback<RefreshWidgetAction>(actionParametersOf(RefreshWidgetAction.KIND to kind.name))
+
+@Composable
+internal fun RefreshButton(kind: WidgetKind, c: WidgetColors) {
+    Box(GlanceModifier.size(26.dp).cornerRadius(13.dp).clickable(refreshAction(kind)), contentAlignment = Alignment.Center) {
         Image(ImageProvider(R.drawable.ic_widget_refresh), "Refresh", GlanceModifier.size(15.dp), colorFilter = ColorFilter.tint(c.muted))
     }
 }
@@ -468,7 +515,7 @@ private fun ActionRow(label: String, count: Long, total: Long, color: Color, c: 
 
 /** Start, middle and end of the chart, under it. */
 @Composable
-private fun Axis(labels: List<String>, c: WidgetColors) {
+internal fun Axis(labels: List<String>, c: WidgetColors) {
     Row(GlanceModifier.fillMaxWidth().height(AXIS_DP.dp)) {
         labels.forEachIndexed { i, label ->
             val align = when (i) { 0 -> TextAlign.Start; labels.lastIndex -> TextAlign.End; else -> TextAlign.Center }

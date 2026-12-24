@@ -3,7 +3,15 @@
 ### New
 - **Home page:** the first tab now shows whether this device uses Control D, your last 24 hours, which endpoints are active or have gone quiet, and a quick check for sites that won't load, with a button to allow them. **Preferences moved to the gear at the top of Home.**
 - **Usage on each profile:** queries in the last 24 hours, split into blocked, bypassed and redirected. Locked profiles have a Locked tag.
-- **New widgets (beta):** a cleaner look with a bar split into blocked, bypassed and redirected, times under the chart, and a new large size with every count and share. **Wallpaper colours** (Android 12 and newer) tints them to match your phone. Tapping a widget opens Analytics for the same period, endpoint and profile. Widgets you already placed keep their settings.
+- **Seven new widgets (beta)**, each resizable and opening the right place in the app:
+  - **Connection:** whether this device uses Control D, with its endpoint, profile and latency
+  - **Pause:** turn a profile off for 5, 15 or 60 minutes with a live countdown. It can ask for a second tap, and show the countdown as a notification
+  - **Top domains:** the domains blocked most (or bypassed, or redirected)
+  - **Endpoints:** which ones are active and which went quiet
+  - **Categories:** what kinds of sites your devices talk to
+  - **Latency:** how fast Control D answers here, over the last day
+  - **Daily digest:** yesterday in a few plain sentences, written by simple rules on your phone
+- **A new look for the stats widget (beta):** a bar split into blocked, bypassed and redirected, times under the chart, and a large size with every count and share. **Wallpaper colours** (Android 12 and newer) tint any widget to match your phone. Widgets you already placed keep their settings.
 - **Lotteries filter:** Control D's new filter has its own ticket icon. Most lottery sites moved there from Gambling, so if you block Gambling but not Lotteries, the Gambling card now says so and lets you turn Lotteries on.
 
 ### Improved

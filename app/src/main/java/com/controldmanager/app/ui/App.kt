@@ -176,6 +176,12 @@ private fun MainScaffold(onLogout: () -> Unit) {
             launchSingleTop = true
         }
     }
+    // Another widget: its tab, profile or endpoint.
+    LaunchedEffect(OpenRequest.route) {
+        val r = OpenRequest.route ?: return@LaunchedEffect
+        OpenRequest.routeTaken()
+        if (tabs.any { it.route == r }) goTab(r) else nav.navigate(r) { launchSingleTop = true }
+    }
     // Themed root background, so screens without their own (e.g. Preferences) follow light / dark.
     Box(Modifier.fillMaxSize().background(Palette.Bg)) {
         // Screens end above the keyboard, so the field being typed in scrolls into view instead of hiding under it.
@@ -517,28 +523,6 @@ private fun AccountScreen(nav: NavHostController, onLogout: () -> Unit) {
                 { ThemePref.set(ctx, listOf("system", "light", "dark")[it]) },
             )
             AppearanceOptions()
-
-            // One tap asks the launcher to place a widget; launchers that can't get the long-press way instead.
-            SectionHeader("Widgets (beta)")
-            fun addWidget(size: com.controldmanager.app.widget.WidgetSize) {
-                if (!com.controldmanager.app.widget.pinWidget(ctx, size))
-                    showToast(ctx, "Long-press your home screen, tap Widgets and find DNS OTG")
-            }
-            GroupRow(
-                "Add stats widget", first = true, last = false, subtitle = "Small: blocked share and counts", fill = Palette.Card,
-                icon = { Icon(Solar.Widget, null, tint = Palette.Teal) },
-                trailing = { Icon(Solar.Add, null, tint = Palette.Muted) },
-            ) { addWidget(com.controldmanager.app.widget.WidgetSize.SMALL) }
-            GroupRow(
-                "Add activity widget", first = false, last = false, subtitle = "Wide: the same with an activity chart", fill = Palette.Card,
-                icon = { Icon(Solar.ShowChart, null, tint = Palette.Teal) },
-                trailing = { Icon(Solar.Add, null, tint = Palette.Muted) },
-            ) { addWidget(com.controldmanager.app.widget.WidgetSize.MEDIUM) }
-            GroupRow(
-                "Add overview widget", first = false, last = true, subtitle = "Large: a bigger chart and every action's share", fill = Palette.Card,
-                icon = { Icon(Solar.BarChart, null, tint = Palette.Teal) },
-                trailing = { Icon(Solar.Add, null, tint = Palette.Muted) },
-            ) { addWidget(com.controldmanager.app.widget.WidgetSize.LARGE) }
 
             // Same as controld.com/config: what this device looks like to Control D.
             StatusSection()
