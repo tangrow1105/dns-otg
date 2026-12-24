@@ -52,7 +52,7 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
-        <!-- Home screen widgets: their settings screen, and the two sizes as two picker entries. -->
+        <!-- Home screen widgets: their settings screen, and the three sizes as three picker entries. -->
         <activity
             android:name=".widget.WidgetConfigActivity"
             android:exported="true"
@@ -81,6 +81,15 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_wide" />
+        </receiver>
+        <receiver
+            android:name=".widget.StatsWidgetLargeReceiver"
+            android:exported="true"
+            android:label="@string/widget_large_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_large" />
         </receiver>
     </application>
 </manifest>

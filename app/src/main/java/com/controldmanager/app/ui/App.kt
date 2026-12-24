@@ -520,20 +520,25 @@ private fun AccountScreen(nav: NavHostController, onLogout: () -> Unit) {
 
             // One tap asks the launcher to place a widget; launchers that can't get the long-press way instead.
             SectionHeader("Widgets (beta)")
-            fun addWidget(wide: Boolean) {
-                if (!com.controldmanager.app.widget.pinWidget(ctx, wide))
+            fun addWidget(size: com.controldmanager.app.widget.WidgetSize) {
+                if (!com.controldmanager.app.widget.pinWidget(ctx, size))
                     showToast(ctx, "Long-press your home screen, tap Widgets and find DNS OTG")
             }
             GroupRow(
                 "Add stats widget", first = true, last = false, subtitle = "Small: blocked share and counts", fill = Palette.Card,
                 icon = { Icon(Solar.Widget, null, tint = Palette.Teal) },
                 trailing = { Icon(Solar.Add, null, tint = Palette.Muted) },
-            ) { addWidget(false) }
+            ) { addWidget(com.controldmanager.app.widget.WidgetSize.SMALL) }
             GroupRow(
-                "Add activity widget", first = false, last = true, subtitle = "Wide: the same with an activity chart", fill = Palette.Card,
+                "Add activity widget", first = false, last = false, subtitle = "Wide: the same with an activity chart", fill = Palette.Card,
                 icon = { Icon(Solar.ShowChart, null, tint = Palette.Teal) },
                 trailing = { Icon(Solar.Add, null, tint = Palette.Muted) },
-            ) { addWidget(true) }
+            ) { addWidget(com.controldmanager.app.widget.WidgetSize.MEDIUM) }
+            GroupRow(
+                "Add overview widget", first = false, last = true, subtitle = "Large: a bigger chart and every action's share", fill = Palette.Card,
+                icon = { Icon(Solar.BarChart, null, tint = Palette.Teal) },
+                trailing = { Icon(Solar.Add, null, tint = Palette.Muted) },
+            ) { addWidget(com.controldmanager.app.widget.WidgetSize.LARGE) }
 
             // Same as controld.com/config: what this device looks like to Control D.
             StatusSection()

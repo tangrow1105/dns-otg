@@ -131,7 +131,7 @@ fun AnalyticsScreen(nav: NavHostController) {
     // Opened from a widget: Statistics, for the widget's period (a year isn't a preset, so it shows on the Custom chip).
     LaunchedEffect(OpenRequest.statsRange) {
         val (label, seconds) = OpenRequest.statsRange ?: return@LaunchedEffect
-        OpenRequest.statsRange = null
+        OpenRequest.rangeTaken()
         tab = 0
         rangeIdx = TimeRange.presets.indexOfFirst { it.label == label }
         range = if (rangeIdx >= 0) TimeRange.presets[rangeIdx] else TimeRange(label, seconds)
@@ -276,6 +276,15 @@ private fun StatisticsView(region: String, range: TimeRange, onRefresh: () -> Un
     val taxonomy = rememberLoader { runCatching { session.api.trafficTaxonomy() }.getOrNull() }
     val devices = rememberLoader { runCatching { session.api.devices() }.getOrDefault(emptyList()) }
     val profiles = rememberLoader { runCatching { session.api.profiles() }.getOrDefault(emptyList()) }
+    // Opened from a widget: its endpoint and profile, once the lists they're picked from are here.
+    LaunchedEffect(OpenRequest.statsFor, devices.data, profiles.data) {
+        val (endpointId, profileId) = OpenRequest.statsFor ?: return@LaunchedEffect
+        val d = devices.data ?: return@LaunchedEffect
+        val p = profiles.data ?: return@LaunchedEffect
+        endpoint = d.firstOrNull { it.pk == endpointId }
+        profile = p.firstOrNull { it.pk == profileId }
+        OpenRequest.scopeTaken()
+    }
     val services = rememberLoader { runCatching { session.allServices() }.getOrDefault(emptyMap()) }
     val filterNames = rememberLoader { runCatching { session.filterNames() }.getOrDefault(emptyMap()) }
     val ctx = LocalContext.current

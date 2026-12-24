@@ -279,7 +279,7 @@ private fun NoteCard(icon: ImageVector, title: String, text: String, onHide: (()
 private fun DayCard(day: Loader<Day>) {
     val d = day.data
     // Statistics opens on the same 24 hours.
-    CdCard(Modifier.fillMaxWidth(), onClick = { OpenRequest.statsRange = "24h" to DAY_SEC }) {
+    CdCard(Modifier.fillMaxWidth(), onClick = { OpenRequest.stats("24h", DAY_SEC) }) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Last 24 hours", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -424,11 +424,15 @@ private fun SiteCheckCard(nav: NavHostController, endpoint: Device?) {
                 domain, { domain = it; answer = null; error = null },
                 placeholder = { Text("Type a domain to see why") },
                 trailingIcon = {
-                    when {
-                        busy -> CircularProgressIndicator(Modifier.size(20.dp), color = Palette.Teal, strokeWidth = 2.dp)
-                        answer != null || error != null -> IconButton(onClick = { domain = ""; answer = null; error = null }) { Icon(Solar.Close, "Clear", tint = Palette.Muted) }
-                        else -> IconButton(onClick = { check() }, enabled = name.isNotEmpty() && endpoint != null) {
-                            Icon(Solar.MagnifierCheck, "Check", tint = if (name.isNotEmpty() && endpoint != null) Palette.Teal else Palette.Muted)
+                    // Clear, then search: the ✕ is there as soon as there's something to clear.
+                    Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (domain.isNotEmpty()) IconButton(onClick = { domain = ""; answer = null; error = null }, enabled = !busy, modifier = Modifier.size(40.dp)) {
+                            Icon(Solar.Close, "Clear", Modifier.size(20.dp), tint = Palette.Muted)
+                        }
+                        val ready = name.isNotEmpty() && endpoint != null
+                        IconButton(onClick = { check() }, enabled = ready && !busy, modifier = Modifier.size(40.dp)) {
+                            if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Palette.Teal, strokeWidth = 2.dp)
+                            else Icon(Solar.MagnifierCheck, "Check", tint = if (ready) Palette.Teal else Palette.Muted)
                         }
                     }
                 },

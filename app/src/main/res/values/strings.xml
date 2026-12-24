@@ -3,6 +3,8 @@
     <string name="widget_small_label">DNS OTG stats</string>
     <string name="widget_wide_label">DNS OTG activity</string>
     <string name="widget_small_description">Beta: blocked share and query counts</string>
+    <string name="widget_large_label">DNS OTG overview</string>
+    <string name="widget_large_description">Beta: a bigger chart, with what was blocked, bypassed and redirected</string>
     <string name="widget_wide_description">Beta: blocked share with an activity chart</string>
     <string name="share_label">Create rule</string>
 </resources>

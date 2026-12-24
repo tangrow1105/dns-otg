@@ -146,15 +146,29 @@ val CdPill get() = RoundedCornerShape(percent = (Appearance.corner * 50 / Appear
 
 private fun shapes() = CdShape.let { Shapes(extraSmall = it, small = it, medium = it, large = it, extraLarge = it) }
 
-/** Where a widget tap should land: Statistics for the widget's range (label, seconds), then cleared. */
+/** Where a widget tap should land: Statistics for the widget's range (label, seconds), endpoint and profile, then cleared. */
 object OpenRequest {
     const val EXTRA_RANGE = "dnsotg.stats_range"
     const val EXTRA_SECONDS = "dnsotg.stats_seconds"
+    const val EXTRA_ENDPOINT = "dnsotg.stats_endpoint"
+    const val EXTRA_PROFILE = "dnsotg.stats_profile"
     var statsRange by mutableStateOf<Pair<String, Long>?>(null)
+        private set
+    /** Endpoint and profile ids; both null for everything. */
+    var statsFor by mutableStateOf<Pair<String?, String?>?>(null)
+        private set
+
+    fun stats(label: String, seconds: Long, endpointId: String? = null, profileId: String? = null) {
+        statsFor = endpointId to profileId
+        statsRange = label to seconds
+    }
+
+    fun rangeTaken() { statsRange = null }
+    fun scopeTaken() { statsFor = null }
 
     fun from(intent: android.content.Intent?) {
         val label = intent?.getStringExtra(EXTRA_RANGE) ?: return
-        statsRange = label to intent.getLongExtra(EXTRA_SECONDS, 86_400)
+        stats(label, intent.getLongExtra(EXTRA_SECONDS, 86_400), intent.getStringExtra(EXTRA_ENDPOINT), intent.getStringExtra(EXTRA_PROFILE))
         intent.removeExtra(EXTRA_RANGE)
     }
 }
