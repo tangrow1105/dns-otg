@@ -30,4 +30,15 @@ class FilterPreviewTest {
         assertFalse(canPreview(Filter("malware", "Malware", "", 1, emptyList()), setOf("malware")))
         assertFalse(canPreview(ads, emptySet()))
     }
+
+    @Test
+    fun `Lotteries is pointed out only while Gambling is on and Lotteries is off`() {
+        fun filters(gambling: Int, lotteries: Int?) = listOfNotNull(
+            Filter("gambling", "Gambling", "", gambling, emptyList()), lotteries?.let { Filter("lotteries", "Lotteries", "", it, emptyList()) },
+        )
+        assertEquals("lotteries", lotteriesLeftOpen(filters(1, 0))?.pk)
+        assertNull(lotteriesLeftOpen(filters(1, 1)))
+        assertNull(lotteriesLeftOpen(filters(0, 0)))
+        assertNull(lotteriesLeftOpen(filters(1, null)))
+    }
 }

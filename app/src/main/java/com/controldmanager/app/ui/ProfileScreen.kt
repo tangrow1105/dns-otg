@@ -232,7 +232,13 @@ private fun NativeFilters(pid: String) {
                         Spacer(Modifier.height(6.dp))
                         Text(f.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            if (f.enabled) "Blocked" + (f.activeLevel?.let { " · ${it.title}" } ?: "") else "Allowed",
+                            when {
+                                !f.enabled -> "Allowed"
+                                // On the status line, so the card stays as tall as its neighbours; the sheet explains.
+                                f.pk == "gambling" && lotteriesLeftOpen(filters) != null -> "Blocked · Lotteries off"
+                                else -> "Blocked" + (f.activeLevel?.let { " · ${it.title}" } ?: "")
+                            },
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (f.enabled) Palette.Red else Palette.Muted,
                         )
@@ -256,6 +262,15 @@ private fun NativeFilters(pid: String) {
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(html(f.description), color = Palette.Muted, style = MaterialTheme.typography.bodyMedium)
+                if (f.pk == "gambling") lotteriesLeftOpen(loader.data.orEmpty())?.let { lotteries ->
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        "Most lottery sites are now in the ${lotteries.name} filter, which is off. Turn it on to block them too.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    CdButton("Block ${lotteries.name}", { update(lotteries, true) }, Modifier.fillMaxWidth(), icon = Solar.Ticket, busy = runner.busy)
+                }
                 if (f.levels.isNotEmpty()) {
                     SectionHeader("Mode")
                     SlideSelector(
@@ -315,6 +330,16 @@ private fun ExternalFilters(pid: String) {
     previewing?.let { f -> FilterPreviewSheet(pid, f, onDismiss = { previewing = null }) { on, _ -> set(f, on) } }
 }
 
+private fun isLotteries(pk: String, name: String) = pk.contains("lotter", true) || name.contains("lotter", true)
+
+/**
+ * The Lotteries filter when it's off while Gambling is on, else null. Control D moved most lottery sites out of Gambling
+ * into Lotteries (v2.10.0), so Gambling alone no longer blocks them.
+ */
+internal fun lotteriesLeftOpen(filters: List<Filter>): Filter? =
+    if (filters.none { it.pk == "gambling" && it.enabled }) null
+    else filters.firstOrNull { isLotteries(it.pk, it.name) && !it.enabled }
+
 /** Icon for a native filter (mode ids like ads_medium share their parent's icon); the name catches ids we don't know. */
 fun filterIcon(pk: String, name: String = ""): ImageVector = when {
     pk.startsWith("ads") -> Solar.Eye
@@ -326,6 +351,7 @@ fun filterIcon(pk: String, name: String = ""): ImageVector = when {
     pk.startsWith("drugs") -> Solar.Pills
     pk.startsWith("ddns") -> Solar.Global
     pk.startsWith("filehost") -> Solar.CloudUpload
+    isLotteries(pk, name) -> Solar.Ticket
     pk.startsWith("gambling") -> Solar.MoneyBag
     pk.startsWith("games") -> Solar.Gamepad
     pk.startsWith("gov") -> Solar.Buildings

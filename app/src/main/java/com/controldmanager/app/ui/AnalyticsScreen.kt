@@ -941,7 +941,7 @@ private val filterNames = mapOf(
     "ads" to "Ads & Trackers", "ads_small" to "Ads & Trackers (Relaxed)", "ads_medium" to "Ads & Trackers (Balanced)",
     "porn" to "Adult Content", "porn_strict" to "Adult Content (Strict)", "ai_malware" to "AI Malware",
     "fakenews" to "Clickbait", "cryptominers" to "Crypto", "dating" to "Dating", "drugs" to "Drugs",
-    "ddns" to "Dynamic DNS", "filehost" to "File Hosting", "gambling" to "Gambling", "games" to "Games",
+    "ddns" to "Dynamic DNS", "filehost" to "File Hosting", "gambling" to "Gambling", "lotteries" to "Lotteries", "games" to "Games",
     "gov" to "Government", "iot" to "IoT Telemetry", "malware" to "Malware", "ip_malware" to "Malware (Balanced)",
     "nrd" to "New Domains", "typo" to "Phishing", "social" to "Social", "torrents" to "Torrents",
     "urlshort" to "URL Shorteners", "dnsvpn" to "VPN & DNS", "weapons" to "Weapons",

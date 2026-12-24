@@ -23,6 +23,11 @@ object Solar {
         P("M9.75 10.5V12.5C9.75 13.6 10.65 14.5 11.75 14.5H12.25C13.35 14.5 14.25 13.6 14.25 12.5V10.5", 1f, false, false, 1.5f, StrokeCap.Round, StrokeJoin.Round),
         P("M11.8 10.5V12.3", 1f, false, false, 1.2f, StrokeCap.Round, StrokeJoin.Round),
     ) }
+    /** A ticket for the Lotteries filter (Solar's set here has none), drawn in the same two-tone style. */
+    val Ticket: ImageVector by lazy { build("Ticket",
+        P("M4 5H20C21.1 5 22 5.9 22 7V9.5C20.62 9.5 19.5 10.62 19.5 12C19.5 13.38 20.62 14.5 22 14.5V17C22 18.1 21.1 19 20 19H4C2.9 19 2 18.1 2 17V14.5C3.38 14.5 4.5 13.38 4.5 12C4.5 10.62 3.38 9.5 2 9.5V7C2 5.9 2.9 5 4 5Z", 0.5f, false, true, 0f, StrokeCap.Butt, StrokeJoin.Miter),
+        P("M12 7.9L13.21 10.34L15.9 10.73L13.95 12.63L14.41 15.32L12 14.05L9.59 15.32L10.05 12.63L8.1 10.73L10.79 10.34L12 7.9Z", 1f, false, true, 0.8f, StrokeCap.Round, StrokeJoin.Round),
+    ) }
     val Widget: ImageVector by lazy { build("Widget",
         P("M17.5 13C19.6213 13 20.6818 13.0002 21.3408 13.6592C21.9998 14.3182 22 15.3787 22 17.5C22 19.6213 21.9998 20.6818 21.3408 21.3408C20.6818 21.9998 19.6213 22 17.5 22C15.3787 22 14.3182 21.9998 13.6592 21.3408C13.0002 20.6818 13 19.6213 13 17.5C13 15.3787 13.0002 14.3182 13.6592 13.6592C14.3182 13.0002 15.3787 13 17.5 13Z", 0.5f, false, true, 0f, StrokeCap.Butt, StrokeJoin.Miter),
         P("M6.5 2C8.62132 2 9.68181 2.00017 10.3408 2.65918C10.9998 3.31819 11 4.37868 11 6.5C11 8.62132 10.9998 9.68181 10.3408 10.3408C9.68181 10.9998 8.62132 11 6.5 11C4.37868 11 3.31819 10.9998 2.65918 10.3408C2.00017 9.68181 2 8.62132 2 6.5C2 4.37868 2.00017 3.31819 2.65918 2.65918C3.31819 2.00017 4.37868 2 6.5 2Z", 0.5f, false, true, 0f, StrokeCap.Butt, StrokeJoin.Miter),
