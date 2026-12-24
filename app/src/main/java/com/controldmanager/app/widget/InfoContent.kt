@@ -182,8 +182,8 @@ private fun ColumnScope.Connection(l: Look, d: JSONObject) {
     Title(l, "Connection", at)
     Row(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
         Column(GlanceModifier.width(128.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Orb(icon, if (l.body >= 84) 52 else 36, tint, soft)
-            Spacer(GlanceModifier.height(6.dp))
+            Orb(icon, if (l.body >= 180) 76 else if (l.body >= 84) 56 else 30, tint, soft)
+            Spacer(GlanceModifier.height(if (l.body >= 84) 7.dp else 2.dp))
             T(title, c.text, 13, bold = true, align = TextAlign.Center)
         }
         Spacer(GlanceModifier.width(12.dp))
@@ -196,8 +196,10 @@ private fun ColumnScope.Connection(l: Look, d: JSONObject) {
                         Triple(Solar.Tuning, "Profile", d.optString("profile").ifBlank { "-" }),
                         Triple(Solar.Global, d.optString("city").ifBlank { "Service" }, if (d.optBoolean("healthy", true)) "Healthy" else "Outage"),
                     )
-                    rows.take((l.body / 21).toInt().coerceIn(1, 4)).forEach { (i, k, v) ->
-                        Row(GlanceModifier.fillMaxWidth().height(21.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Roomier lines on a taller widget.
+                    val line = (l.body / 4 * 0.85f).coerceIn(21f, 34f)
+                    rows.take((l.body / line).toInt().coerceIn(1, 4)).forEach { (i, k, v) ->
+                        Row(GlanceModifier.fillMaxWidth().height(line.dp), verticalAlignment = Alignment.CenterVertically) {
                             Glyph(i, 15, if (v == "Outage") c.warn else c.muted)
                             T("  $k ", c.muted, 12)
                             T(v, if (v == "Outage") c.warn else c.text, 12, bold = true, modifier = GlanceModifier.defaultWeight(), align = TextAlign.End)
@@ -288,13 +290,13 @@ private fun ColumnScope.Pause(l: Look, d: JSONObject) {
         }
     }
     if (paused) {
-        val size = if (l.body >= 84) 32f else 24f
+        val size = if (l.body >= 84) 34f else if (l.body >= 64) 24f else 19f
         if (l.small) {
             Spacer(GlanceModifier.defaultWeight())
             Countdown(l, left, size)
             if (l.body >= 100) T(l.error ?: "Back at ${clock(l.ctx, until * 1000)}", c.muted, 12)
-            Spacer(GlanceModifier.height(6.dp))
-            PauseButton(l, "Resume now", 0, GlanceModifier.fillMaxWidth(), if (l.body >= 100) 38 else 30)
+            Spacer(GlanceModifier.height(if (l.body >= 64) 6.dp else 2.dp))
+            PauseButton(l, "Resume now", 0, GlanceModifier.fillMaxWidth(), if (l.body >= 100) 38 else 28)
         } else Row(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
             Column(GlanceModifier.defaultWeight()) {
                 Countdown(l, left, size)
@@ -318,11 +320,11 @@ private fun ColumnScope.Pause(l: Look, d: JSONObject) {
             PauseButton(l, "1 h", 60, GlanceModifier.defaultWeight(), 32)
         }
     } else Row(GlanceModifier.fillMaxWidth()) {
-        PauseButton(l, if (l.small) "5m" else "5 min", 5, GlanceModifier.defaultWeight(), if (l.body >= 80) 44 else 34)
+        PauseButton(l, if (l.small) "5m" else "5 min", 5, GlanceModifier.defaultWeight(), if (l.body >= 180) 60 else if (l.body >= 80) 46 else 34)
         Spacer(GlanceModifier.width(8.dp))
-        PauseButton(l, if (l.small) "15m" else "15 min", 15, GlanceModifier.defaultWeight(), if (l.body >= 80) 44 else 34)
+        PauseButton(l, if (l.small) "15m" else "15 min", 15, GlanceModifier.defaultWeight(), if (l.body >= 180) 60 else if (l.body >= 80) 46 else 34)
         Spacer(GlanceModifier.width(8.dp))
-        PauseButton(l, if (l.small) "1h" else "1 h", 60, GlanceModifier.defaultWeight(), if (l.body >= 80) 44 else 34)
+        PauseButton(l, if (l.small) "1h" else "1 h", 60, GlanceModifier.defaultWeight(), if (l.body >= 180) 60 else if (l.body >= 80) 46 else 34)
     }
 }
 
@@ -422,7 +424,8 @@ private fun ColumnScope.Categories(l: Look, d: JSONObject) {
     Column(GlanceModifier.fillMaxWidth().defaultWeight()) {
         if (l.layout == WidgetLayout.MEDIUM) {
             val half = (l.w - 18) / 2
-            rows.take(fit * 2).chunked(2).forEach { pair -> Row { Cell(pair[0], half); Spacer(GlanceModifier.width(18.dp)); pair.getOrNull(1)?.let { Cell(it, half) } } }
+            // An even number, so no row is left half empty.
+            rows.take(fit * 2).let { if (it.size > 2) it.take(it.size / 2 * 2) else it }.chunked(2).forEach { pair -> Row { Cell(pair[0], half); Spacer(GlanceModifier.width(18.dp)); pair.getOrNull(1)?.let { Cell(it, half) } } }
         } else rows.take(fit).forEach { Cell(it, l.w) }
     }
     if (large) T("A query can count in several categories.", c.muted, 11)
@@ -516,9 +519,9 @@ private fun ColumnScope.DigestBody(l: Look, d: JSONObject) {
     Title(l, "Daily digest", day)
     val large = l.layout == WidgetLayout.LARGE
     if (large) Spacer(GlanceModifier.height(6.dp)) else Spacer(GlanceModifier.defaultWeight())
-    T(d.optString("headline"), c.text, if (large) 17 else 14, bold = true, lines = 2)
+    T(d.optString("headline"), c.text, if (large) 17 else 15, bold = true, lines = 2)
     Spacer(GlanceModifier.height(4.dp))
-    T(lines.joinToString(" "), c.muted, 12, lines = if (large) 4 else ((l.body - 40) / 16).toInt().coerceIn(1, 4))
+    T(lines.joinToString(" "), c.muted, if (l.body >= 84) 13 else 12, lines = if (large) 3 else ((l.body - 40) / 16).toInt().coerceIn(1, 4))
     Spacer(GlanceModifier.defaultWeight())
     if (!large) return
     Row(GlanceModifier.fillMaxWidth()) {
@@ -532,7 +535,7 @@ private fun ColumnScope.DigestBody(l: Look, d: JSONObject) {
             Column(GlanceModifier.defaultWeight().cornerRadius(14.dp).background(c.pill).padding(horizontal = 10.dp, vertical = 7.dp)) { T(v, color, 15, bold = true); T(k, c.muted, 11) }
         }
     }
-    val room = l.body - 190
+    val room = l.body - 168
     if (room < 38) return
     Spacer(GlanceModifier.height(6.dp))
     Column(GlanceModifier.fillMaxWidth()) {

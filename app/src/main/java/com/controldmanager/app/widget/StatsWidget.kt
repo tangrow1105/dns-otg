@@ -445,7 +445,9 @@ internal fun TitleRow(title: String, pill: String?, failed: Boolean, kind: Widge
         Spacer(GlanceModifier.width(7.dp))
         Text(title, maxLines = 1, style = TextStyle(color = c.text, fontSize = 13.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.defaultWeight())
         if (failed) Text("Couldn't update ", style = TextStyle(color = c.muted, fontSize = 11.sp), maxLines = 1)
-        pill?.let { WidgetPill(it, c) }
+        // On a narrow widget the title matters more than the pill.
+        val room = LocalSize.current.width.value.let { if (it < 150) 0 else if (it < 200) 11 else Int.MAX_VALUE }
+        pill?.takeIf { title.length + it.length <= room || it == "…" }?.let { WidgetPill(it, c) }
         Spacer(GlanceModifier.width(2.dp))
         RefreshButton(kind, c)
     }
@@ -486,7 +488,7 @@ private fun ColumnScope.Headline(context: Context, cfg: WidgetConfig, s: WidgetS
     Spacer(GlanceModifier.defaultWeight())
     NumberAndWord(number, if (inline) word else null, size, c)
     if (!inline) Text(word, style = TextStyle(color = c.muted, fontSize = 13.sp), maxLines = 1)
-    if (inline || h >= 78) Text(headlineDetail(cfg, s, short = w < 138), style = TextStyle(color = c.muted, fontSize = 12.sp), maxLines = 1)
+    if (if (inline) h >= 66 else h >= 84) Text(headlineDetail(cfg, s, short = w < 138), style = TextStyle(color = c.muted, fontSize = 12.sp), maxLines = 1)
     Spacer(GlanceModifier.height(8.dp))
     SplitBar(context, s, c.drawn, w)
 }

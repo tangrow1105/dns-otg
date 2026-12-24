@@ -111,10 +111,12 @@ internal fun axisBitmap(ticks: List<Pair<Float, String>>, color: Color, w: Int, 
     val canvas = Canvas(bmp)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toArgb(); textSize = textPx }
     var free = Float.NEGATIVE_INFINITY
-    ticks.forEach { (at, label) ->
+    // The last one ("Now") always shows; the others only where they don't touch it or each other.
+    val end = w - paint.measureText(ticks.last().second) - textPx * 0.6f
+    ticks.forEachIndexed { i, (at, label) ->
         val width = paint.measureText(label)
         val x = (at * w - width / 2).coerceIn(0f, (w - width).coerceAtLeast(0f))
-        if (x < free) return@forEach
+        if (i < ticks.lastIndex && (x < free || x + width > end)) return@forEachIndexed
         canvas.drawText(label, x, h - paint.fontMetrics.descent, paint)
         free = x + width + textPx * 0.6f
     }
