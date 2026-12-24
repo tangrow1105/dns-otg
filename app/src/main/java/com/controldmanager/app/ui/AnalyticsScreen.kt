@@ -859,9 +859,12 @@ private fun QueriesChart(points: List<SeriesPoint>, range: TimeRange, bars: Bool
             }
         } else chartSeries.forEach { d ->
             val path = Path()
-            points.forEachIndexed { i, p ->
-                val px = x(i); val py = y(d.of(p))
-                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            val xs = FloatArray(points.size) { x(it) }
+            smoothLine(xs, FloatArray(points.size) { y(d.of(points[it])) }, path::moveTo, path::cubicTo)
+            // A faint fill that fades out towards the axis.
+            if (points.size > 1) {
+                val area = Path().apply { addPath(path); lineTo(xs.last(), h); lineTo(xs.first(), h); close() }
+                drawPath(area, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(d.color.copy(alpha = 0.2f), d.color.copy(alpha = 0f)), startY = 0f, endY = h))
             }
             drawPath(path, d.color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }

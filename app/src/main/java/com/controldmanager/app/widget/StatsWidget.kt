@@ -495,11 +495,11 @@ private fun chartBitmap(s: WidgetStats, w: Int, h: Int, stroke: Float): Bitmap {
             this.color = color.toArgb(); style = Paint.Style.STROKE; strokeWidth = stroke; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND
         }
         val path = Path()
-        values.forEachIndexed { i, v ->
-            val x = pad + i * (w - 2 * pad) / (values.size - 1)
-            val y = h - pad - v / top * (h - 2 * pad)
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
+        com.controldmanager.app.ui.smoothLine(
+            FloatArray(values.size) { pad + it * (w - 2 * pad) / (values.size - 1) },
+            FloatArray(values.size) { h - pad - values[it] / top * (h - 2 * pad) },
+            path::moveTo, path::cubicTo,
+        )
         canvas.drawPath(path, paint)
     }
     line(s.seriesRedirected, RedirectedColor)

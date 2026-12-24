@@ -3,4 +3,7 @@
 ### New
 - **Lotteries filter:** Control D's new filter has its own ticket icon. Most lottery sites moved there from Gambling, so if you block Gambling but not Lotteries, the Gambling card now says so and lets you turn Lotteries on.
 
+### Improved
+- **Smoother charts:** Analytics and the activity widget draw soft curves instead of sharp spikes, and Analytics has a faint fill under each line. The numbers are the same.
+
 Not affiliated with Control D.

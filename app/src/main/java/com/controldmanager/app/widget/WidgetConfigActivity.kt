@@ -36,7 +36,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
@@ -391,10 +390,11 @@ private fun PreviewChart(s: WidgetStats, modifier: Modifier) {
         fun line(values: List<Long>, color: Color) {
             if (values.size < 2) return
             val path = Path()
-            values.forEachIndexed { i, v ->
-                val p = Offset(stroke + i * (size.width - 2 * stroke) / (values.size - 1), size.height - stroke - v / top * (size.height - 2 * stroke))
-                if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
-            }
+            com.controldmanager.app.ui.smoothLine(
+                FloatArray(values.size) { stroke + it * (size.width - 2 * stroke) / (values.size - 1) },
+                FloatArray(values.size) { size.height - stroke - values[it] / top * (size.height - 2 * stroke) },
+                path::moveTo, path::cubicTo,
+            )
             drawPath(path, color, style = Stroke(stroke, join = StrokeJoin.Round))
         }
         line(s.seriesRedirected, RedirectedColor)
