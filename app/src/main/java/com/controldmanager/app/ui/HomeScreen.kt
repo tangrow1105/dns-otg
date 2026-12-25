@@ -422,7 +422,7 @@ private fun DayCard(d: Day?, error: String?, devices: List<Device>?) {
                         val pct = d.biggest.pct
                         Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(1.dp).background(Palette.Outline.copy(alpha = 0.8f)))
                         Row(
-                            Modifier.fillMaxWidth().clip(cdShape(10)).clickable { OpenRequest.stats("24h", DAY_SEC, endpointId = device.pk) }.padding(top = 12.dp, bottom = 2.dp),
+                            Modifier.padding(top = 6.dp).fillMaxWidth().outset(8.dp).clip(cdShape(10)).clickable { OpenRequest.stats("24h", DAY_SEC, endpointId = device.pk) }.padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             DeviceGlyph(device.icon, 20)

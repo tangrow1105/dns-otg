@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
@@ -122,6 +123,14 @@ fun NavRail(items: List<NavItem>, selected: String?, fab: NavFab?, haze: HazeSta
             contentAlignment = Alignment.Center,
         ) { Icon(f.icon, f.label, tint = Palette.Teal, modifier = Modifier.size(26.dp)) }
     }
+}
+
+/** Reaches [by] past both sides, so a row's rounded tap highlight doesn't cut into what sits at its edges. */
+internal fun Modifier.outset(by: androidx.compose.ui.unit.Dp): Modifier = layout { measurable, constraints ->
+    val extra = by.roundToPx()
+    val width = constraints.maxWidth + 2 * extra
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
 }
 
 /** Profiles on a wide window: the list on the left, the open profile on the right. */

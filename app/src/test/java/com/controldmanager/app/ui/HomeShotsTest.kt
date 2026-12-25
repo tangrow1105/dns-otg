@@ -51,7 +51,7 @@ class HomeShotsTest {
     )
 
     private val devices = listOf(
-        device("phone", "Pixel 9", "mobile-android", "Home", 20), device("router", "Home Router", "router", "Home", 34), device("tablet", "Kids Tablet", "mobile-ios", "Kids", 240),
+        device("phone", "Pixel 9", "mobile-android", "Home", 20), device("router", "Home PC", "desktop-windows", "Home", 34), device("tablet", "Kids Tablet", "mobile-ios", "Kids", 240),
         device("tv", "Bedroom TV", "tv-android", "Kids", 600), device("browser", "Browser", "browser-chrome", "Work", 9 * 86_400), device("old", "Living Room TV", "tv-samsung", "Home", 3 * 86_400),
     )
 
