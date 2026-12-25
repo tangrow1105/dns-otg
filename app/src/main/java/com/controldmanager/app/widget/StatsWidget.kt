@@ -447,7 +447,7 @@ internal fun TitleRow(title: String, pill: String?, failed: Boolean, kind: Widge
         if (failed) Text("Couldn't update ", style = TextStyle(color = c.muted, fontSize = 11.sp), maxLines = 1)
         // On a narrow widget the title matters more than the pill.
         val room = LocalSize.current.width.value.let { if (it < 150) 0 else if (it < 200) 11 else Int.MAX_VALUE }
-        pill?.takeIf { title.length + it.length <= room || it == "…" }?.let { WidgetPill(it, c) }
+        pill?.takeIf { title.length + it.length <= room || it == "…" }?.let { Spacer(GlanceModifier.width(4.dp)); WidgetPill(it, c) }
         Spacer(GlanceModifier.width(2.dp))
         RefreshButton(kind, c)
     }
