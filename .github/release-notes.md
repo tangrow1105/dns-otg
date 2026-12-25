@@ -19,6 +19,7 @@
 - **Tablets, Googlebook and Chromebook:** Home uses two or three columns, endpoints sit side by side, profile tabs show their names, blocked sites have a right-click menu (or long press), Ctrl+R refreshes and Ctrl+F jumps to the site check
 - **Phones stay in portrait.** Tablets, unfolded foldables and bigger screens still turn and resize freely
 - **Service icons** stay up to date (each one is checked again after a week), follow the dashboard's colours so black logos no longer vanish on dark, and 23 services without a Control D icon now have one
+- **Widgets keep up better in the background:** they wait for a connection instead of missing a refresh, and try again after a failure.
 - **Smoother charts:** Analytics and the activity widget draw soft curves instead of sharp spikes, and Analytics has a faint fill under each line. The numbers are the same.
 
 Not affiliated with Control D.

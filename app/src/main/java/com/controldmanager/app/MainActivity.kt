@@ -10,6 +10,12 @@ import com.controldmanager.app.ui.CdApp
 import com.controldmanager.app.ui.OpenRequest
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        // Widgets that fell behind catch up whenever the app is opened.
+        com.controldmanager.app.widget.WidgetWorker.once(applicationContext)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

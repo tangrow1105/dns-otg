@@ -217,7 +217,9 @@ abstract class DataWidget : GlanceAppWidget() {
 /** Loads the widget's numbers and redraws it; failures keep the last numbers and say why. */
 internal suspend fun refreshWidget(ctx: Context, id: GlanceId, widget: DataWidget) {
     if (!loadingWidgets.add(id)) return
+    WidgetWorker.keep(ctx)
     var done = false
+    var retry = true
     try {
         updateAppWidgetState(ctx, id) { it[WidgetKeys.refreshing] = true }
         widget.update(ctx, id)
@@ -235,6 +237,7 @@ internal suspend fun refreshWidget(ctx: Context, id: GlanceId, widget: DataWidge
                 result.onFailure { p[WidgetKeys.error] = if (it is NotSignedIn) it.message.orEmpty() else "Couldn't update" }
                 if (result.exceptionOrNull() is NotSignedIn) p.remove(WidgetKeys.data)
                 done = true
+                retry = result.isFailure && result.exceptionOrNull() !is NotSignedIn
             }
         }
         widget.update(ctx, id)
@@ -252,6 +255,8 @@ internal suspend fun refreshWidget(ctx: Context, id: GlanceId, widget: DataWidge
             }
         }
         loadingWidgets.remove(id)
+        // Often just no connection as the phone woke: again once there is one, not in half an hour.
+        if (retry) WidgetWorker.once(ctx, delaySec = 30)
     }
 }
 
