@@ -53,7 +53,7 @@ class HomeShotsTest {
         val all = listOf(700, 420, 320, 280, 300, 420, 640, 820, 900, 940, 1040, 1180, 1280, 1230, 1150, 1170, 1240, 1410, 1590, 1680, 1610, 1360, 1080, 600)
         val series = all.map { SeriesPoint("", mapOf(1 to it.toLong(), 0 to it * 28L / 100, 3 to it * 4L / 100)) }
         HomeState(
-            devices = devices, link = DeviceLink(true, "phone", "doh3", 22), // Patchy, as on a real phone: a few checks last night and a few just now.
+            devices = devices, link = DeviceLink(true, "phone", "doh3", 66), // Patchy, as on a real phone: a few checks last night and a few just now.
             latency = listOf(58, 63, 60, 49, 47, 66, 52, 61, 62, 66).mapIndexed { i, v -> now - (if (i < 5) 60_000 - i * 1_500 else (9 - i) * 400) to v },
             pop = PopLocation("SIN", "Singapore", "Singapore", 1, 1, 1), day = Day(series, ActionUse.of(series), 7, EndpointChange("router", 90)), gap = LotteryGap(emptyList()),
             blocked = listOf(

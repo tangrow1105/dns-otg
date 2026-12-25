@@ -225,8 +225,8 @@ private fun ColumnScope.Connection(l: Look, d: JSONObject) {
 @Composable
 private fun ColumnScope.Latency(l: Look, d: JSONObject) {
     val c = l.c
-    val log = remember(d) { LatencyLog.decode(d.optString("log")) }
-    val values = log.map { it.second }
+    // The last day, as many as a line this small can show.
+    val values = remember(d) { LatencyLog.decode(d.optString("log")).map { it.second }.takeLast(36) }
     val at = d.optLong("at")
     // A median of one or two readings says nothing yet.
     val usual = if (values.size >= 3) "${median(values)} ms" else null
@@ -235,7 +235,7 @@ private fun ColumnScope.Latency(l: Look, d: JSONObject) {
     fun Big(size: Int) = NumberAndWord("${d.optInt("ms")}", "ms", size, c, wordSize = 14)
     if (l.small) {
         Big(if (l.h >= 110) 32 else 26)
-        if (l.h >= 110) LatencyChart(l, log, at, l.w, l.h - HEADER_DP - 40 - 18 - 8, GlanceModifier.fillMaxWidth().defaultWeight().padding(vertical = 4.dp)) else Spacer(GlanceModifier.defaultWeight())
+        if (l.h >= 110) LatencyChart(l, values, l.w, l.h - HEADER_DP - 40 - 18 - 8, GlanceModifier.fillMaxWidth().defaultWeight().padding(vertical = 4.dp)) else Spacer(GlanceModifier.defaultWeight())
         T(usual?.let { "Usually $it" } ?: "Collecting readings", c.muted, 12)
         return
     }
@@ -254,21 +254,24 @@ private fun ColumnScope.Latency(l: Look, d: JSONObject) {
         }
         Spacer(GlanceModifier.width(14.dp))
         Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
-            LatencyChart(l, log, at, l.w - left - 14, l.body - AXIS_DP - 8, GlanceModifier.fillMaxWidth().defaultWeight().padding(vertical = 4.dp))
-            Axis(l.ctx, WidgetConfig(range = "24h"), at, l.w - left - 14, c)
+            LatencyChart(l, values, l.w - left - 14, l.body - AXIS_DP - 8, GlanceModifier.fillMaxWidth().defaultWeight().padding(vertical = 4.dp))
+            Row(GlanceModifier.fillMaxWidth().height(AXIS_DP.dp)) {
+                T(if (values.size > 1) "Last ${values.size} checks" else "", c.muted, 10, modifier = GlanceModifier.defaultWeight())
+                T("Now", c.muted, 10)
+            }
         }
     }
 }
 
 @Composable
-private fun LatencyChart(l: Look, log: List<Pair<Long, Int>>, at: Long, w: Float, h: Float, modifier: GlanceModifier) {
+private fun LatencyChart(l: Look, checks: List<Int>, w: Float, h: Float, modifier: GlanceModifier) {
     val wd = w.coerceAtLeast(40f)
     val hd = h.coerceAtLeast(16f)
     val px = minOf(l.ctx.resources.displayMetrics.density, 900f / wd, 900f / hd)
     val line = l.c.now(l.ctx) { it.accent }
     val muted = l.c.now(l.ctx) { it.muted }
-    val bmp = remember(log, wd, hd, line) { latencyBitmap(log, at / 1000, line, muted, (wd * px).toInt(), (hd * px).toInt(), 2f * px) }
-    Image(ImageProvider(bmp), "Latency over the last day", modifier, contentScale = ContentScale.FillBounds)
+    val bmp = remember(checks, wd, hd, line) { latencyBitmap(checks, line, muted, (wd * px).toInt(), (hd * px).toInt(), 2f * px) }
+    Image(ImageProvider(bmp), "Latency of the last checks", modifier, contentScale = ContentScale.FillBounds)
 }
 
 // ---------- Pause ----------

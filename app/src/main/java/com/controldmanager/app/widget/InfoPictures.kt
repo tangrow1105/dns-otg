@@ -82,35 +82,29 @@ internal object DeviceIcons {
 
 // ---------- Charts ----------
 
-/** The day's readings with the usual value dashed; where nothing was measured for a while (the phone asleep), a faint line joins them. */
-internal fun latencyBitmap(log: List<Pair<Long, Int>>, nowSec: Long, color: Color, muted: Color, w: Int, h: Int, stroke: Float): Bitmap {
+/**
+ * The latest checks, evenly spaced, with the usual value dashed. By the clock they'd have holes: Android wakes widgets
+ * when it likes, and hardly ever while the phone sleeps.
+ */
+internal fun latencyBitmap(checks: List<Int>, color: Color, muted: Color, w: Int, h: Int, stroke: Float): Bitmap {
     val bmp = Bitmap.createBitmap(w.coerceAtLeast(1), h.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
-    if (log.isEmpty()) return bmp
+    if (checks.isEmpty()) return bmp
     val dot = stroke * 1.8f
     // At least 40 ms from bottom to top, so a few ms up or down stay a ripple.
-    val mid = (log.minOf { it.second } + log.maxOf { it.second }) / 2f
-    val half = ((log.maxOf { it.second } - log.minOf { it.second }) * 0.56f).coerceAtLeast(20f)
-    val lo = mid - half
-    val hi = mid + half
-    fun x(sec: Long) = (1 - (nowSec - sec) / 86_400f).coerceIn(0f, 1f) * (w - 2 * dot) + dot
-    fun y(ms: Int) = h - dot - (ms - lo) / (hi - lo) * (h - 2 * dot)
-    if (log.size >= 3) median(log.map { it.second }).let { m ->
+    val mid = (checks.min() + checks.max()) / 2f
+    val half = ((checks.max() - checks.min()) / 2f).coerceAtLeast(20f)
+    fun x(i: Int) = if (checks.size == 1) w - dot else dot + i * (w - 2 * dot) / (checks.size - 1)
+    fun y(ms: Int) = dot + (mid + half - ms) / (2 * half) * (h * 0.88f - 2 * dot)
+    if (checks.size >= 3) median(checks).let { m ->
         canvas.drawLine(0f, y(m), w.toFloat(), y(m), Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = muted.copy(alpha = 0.6f).toArgb(); strokeWidth = stroke / 2; pathEffect = DashPathEffect(floatArrayOf(stroke * 1.6f, stroke * 2f), 0f)
         })
     }
-    val runs = latencyRuns(log)
-    runs.zipWithNext { a, b ->
-        canvas.drawLine(x(a.last().first), y(a.last().second), x(b.first().first), y(b.first().second), Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color.copy(alpha = 0.4f).toArgb(); strokeWidth = stroke * 0.8f; strokeCap = Paint.Cap.ROUND
-        })
-    }
-    runs.forEach { run ->
-        if (run.size == 1) { canvas.drawCircle(x(run[0].first), y(run[0].second), stroke * 0.8f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toArgb() }); return@forEach }
+    if (checks.size >= 2) {
         val path = Path()
-        smoothLine(FloatArray(run.size) { x(run[it].first) }, FloatArray(run.size) { y(run[it].second) }, path::moveTo, path::cubicTo)
-        val area = Path(path).apply { lineTo(x(run.last().first), h.toFloat()); lineTo(x(run.first().first), h.toFloat()); close() }
+        smoothLine(FloatArray(checks.size) { x(it) }, FloatArray(checks.size) { y(checks[it]) }, path::moveTo, path::cubicTo)
+        val area = Path(path).apply { lineTo(x(checks.lastIndex), h.toFloat()); lineTo(x(0), h.toFloat()); close() }
         canvas.drawPath(area, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(0f, 0f, 0f, h.toFloat(), color.copy(alpha = 0.28f).toArgb(), color.copy(alpha = 0f).toArgb(), Shader.TileMode.CLAMP)
         })
@@ -118,15 +112,8 @@ internal fun latencyBitmap(log: List<Pair<Long, Int>>, nowSec: Long, color: Colo
             this.color = color.toArgb(); style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
         })
     }
-    log.last().let { canvas.drawCircle(x(it.first), y(it.second), dot, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toArgb() }) }
+    canvas.drawCircle(x(checks.lastIndex), y(checks.last()), dot, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toArgb() })
     return bmp
-}
-
-/** Splits the readings where more than two hours are missing. */
-internal fun latencyRuns(log: List<Pair<Long, Int>>): List<List<Pair<Long, Int>>> {
-    val runs = mutableListOf<MutableList<Pair<Long, Int>>>()
-    log.forEach { p -> if (runs.isEmpty() || p.first - runs.last().last().first > 7_200) runs += mutableListOf(p) else runs.last() += p }
-    return runs
 }
 
 /** One block per endpoint, lit for the active ones; a plain split bar when there are too many to tell apart. */

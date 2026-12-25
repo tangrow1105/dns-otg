@@ -17,9 +17,8 @@ class LatencyLogTest {
     }
 
     @Test
-    fun `median and gaps`() {
+    fun `median of an odd and an even number`() {
         assertEquals(24, median(listOf(47, 24, 18)))
         assertEquals(22, median(listOf(20, 24)))
-        assertEquals(listOf(2, 1), latencyRuns(listOf(0L to 1, 1_800L to 2, 20_000L to 3)).map { it.size })
     }
 }
