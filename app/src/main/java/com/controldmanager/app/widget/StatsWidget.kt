@@ -448,8 +448,7 @@ internal fun TitleRow(title: String, pill: String?, failed: Boolean, kind: Widge
         // On a narrow widget the title matters more than the pill.
         val room = LocalSize.current.width.value.let { if (it < 150) 0 else if (it < 200) 11 else Int.MAX_VALUE }
         pill?.takeIf { title.length + it.length <= room || it == "…" }?.let { Spacer(GlanceModifier.width(4.dp)); WidgetPill(it, c) }
-        Spacer(GlanceModifier.width(2.dp))
-        RefreshButton(kind, c)
+        RefreshButton(kind, c, narrow = LocalSize.current.width.value < 200)
     }
 }
 
@@ -469,9 +468,9 @@ internal fun WidgetPill(text: String, c: WidgetColors) {
 internal fun refreshAction(kind: WidgetKind) = actionRunCallback<RefreshWidgetAction>(actionParametersOf(RefreshWidgetAction.KIND to kind.name))
 
 @Composable
-internal fun RefreshButton(kind: WidgetKind, c: WidgetColors) {
+internal fun RefreshButton(kind: WidgetKind, c: WidgetColors, narrow: Boolean = false) {
     // Tappable around it, but drawn at the very edge, in line with everything below.
-    Box(GlanceModifier.size(26.dp).clickable(refreshAction(kind)), contentAlignment = Alignment.CenterEnd) {
+    Box(GlanceModifier.width(if (narrow) 21.dp else 28.dp).height(26.dp).clickable(refreshAction(kind)), contentAlignment = Alignment.CenterEnd) {
         Image(ImageProvider(iconBitmap(com.controldmanager.app.ui.Solar.Refresh)), "Refresh", GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(c.muted))
     }
 }
