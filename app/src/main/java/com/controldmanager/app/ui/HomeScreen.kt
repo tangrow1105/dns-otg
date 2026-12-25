@@ -307,13 +307,14 @@ private fun StatusCard(
                     )
                 }
             }
-            // One or two readings aren't a line yet.
-            if (latency.size >= 3) {
+            // A handful, or it isn't a line yet.
+            val checks = latency.takeLast(24).map { it.second }
+            if (checks.size >= 5) {
                 Spacer(Modifier.height(12.dp))
-                LatencyLine(latency, Modifier.fillMaxWidth().height(38.dp))
+                LatencyLine(checks, Modifier.fillMaxWidth().height(38.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Latency, usually ${com.controldmanager.app.widget.median(latency.map { it.second })} ms", style = MaterialTheme.typography.labelSmall, color = Palette.Muted)
-                    Text("Now", style = MaterialTheme.typography.labelSmall, color = Palette.Muted)
+                    Text("Last ${checks.size} checks", style = MaterialTheme.typography.labelSmall, color = Palette.Muted)
+                    Text("Usually ${com.controldmanager.app.widget.median(checks)} ms", style = MaterialTheme.typography.labelSmall, color = Palette.Muted)
                 }
             }
         } else if (link?.checked == true && devices != null) {

@@ -58,6 +58,11 @@ class WidgetShotsTest {
                     }
                     draw("", sampleData(kind))
                     if (kind == WidgetKind.PAUSE) draw("-on", sampleData(kind).put("until", System.currentTimeMillis() / 1000 + 648))
+                    if (kind == WidgetKind.LATENCY) {
+                        val now = System.currentTimeMillis() / 1000
+                        val patchy = listOf(58, 63, 60, 49, 47, 66, 52, 61, 62, 66).mapIndexed { i, v -> now - (if (i < 5) 60_000 - i * 1_500 else (9 - i) * 400) to v }
+                        draw("-patchy", sampleData(kind).put("ms", 66).put("log", LatencyLog.encode(patchy)))
+                    }
                     if (kind == WidgetKind.CONNECTION) draw("-off", sampleData(kind).put("state", "off"))
                 }
             }

@@ -82,14 +82,17 @@ internal object DeviceIcons {
 
 // ---------- Charts ----------
 
-/** The day's readings with the usual value dashed, and gaps where nothing was measured (offline, or the phone asleep). */
+/** The day's readings with the usual value dashed; where nothing was measured for a while (the phone asleep), a faint line joins them. */
 internal fun latencyBitmap(log: List<Pair<Long, Int>>, nowSec: Long, color: Color, muted: Color, w: Int, h: Int, stroke: Float): Bitmap {
     val bmp = Bitmap.createBitmap(w.coerceAtLeast(1), h.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
     if (log.isEmpty()) return bmp
     val dot = stroke * 1.8f
-    val lo = log.minOf { it.second } * 0.8f
-    val hi = (log.maxOf { it.second } * 1.08f).coerceAtLeast(lo + 8)
+    // At least 40 ms from bottom to top, so a few ms up or down stay a ripple.
+    val mid = (log.minOf { it.second } + log.maxOf { it.second }) / 2f
+    val half = ((log.maxOf { it.second } - log.minOf { it.second }) * 0.56f).coerceAtLeast(20f)
+    val lo = mid - half
+    val hi = mid + half
     fun x(sec: Long) = (1 - (nowSec - sec) / 86_400f).coerceIn(0f, 1f) * (w - 2 * dot) + dot
     fun y(ms: Int) = h - dot - (ms - lo) / (hi - lo) * (h - 2 * dot)
     if (log.size >= 3) median(log.map { it.second }).let { m ->
@@ -97,7 +100,13 @@ internal fun latencyBitmap(log: List<Pair<Long, Int>>, nowSec: Long, color: Colo
             this.color = muted.copy(alpha = 0.6f).toArgb(); strokeWidth = stroke / 2; pathEffect = DashPathEffect(floatArrayOf(stroke * 1.6f, stroke * 2f), 0f)
         })
     }
-    latencyRuns(log).forEach { run ->
+    val runs = latencyRuns(log)
+    runs.zipWithNext { a, b ->
+        canvas.drawLine(x(a.last().first), y(a.last().second), x(b.first().first), y(b.first().second), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color.copy(alpha = 0.4f).toArgb(); strokeWidth = stroke * 0.8f; strokeCap = Paint.Cap.ROUND
+        })
+    }
+    runs.forEach { run ->
         if (run.size == 1) { canvas.drawCircle(x(run[0].first), y(run[0].second), stroke * 0.8f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toArgb() }); return@forEach }
         val path = Path()
         smoothLine(FloatArray(run.size) { x(run[it].first) }, FloatArray(run.size) { y(run[it].second) }, path::moveTo, path::cubicTo)
