@@ -12,6 +12,6 @@
     android:initialLayout="@layout/glance_default_loading_layout"
     android:configure="com.controldmanager.app.widget.WidgetConfigActivity"
     android:widgetFeatures="reconfigurable|configuration_optional"
-    android:previewImage="@mipmap/ic_launcher"
+    android:previewImage="@drawable/widget_preview_large"
     android:description="@string/widget_large_description"
     android:widgetCategory="home_screen" />
