@@ -76,10 +76,10 @@ private val RailItem = 64.dp
 @Composable
 fun NavRail(items: List<NavItem>, selected: String?, fab: NavFab?, haze: HazeState, onSelect: (String) -> Unit) {
     val shape = RoundedCornerShape(40.dp)
-    Column(
+    // The tabs are centred by themselves; the + hangs below them without pushing them up.
+    Box(
         Modifier.fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        contentAlignment = Alignment.Center,
     ) {
         val index = items.indexOfFirst { it.route == selected }.coerceAtLeast(0)
         val indicatorY by animateDpAsState(
@@ -112,17 +112,15 @@ fun NavRail(items: List<NavItem>, selected: String?, fab: NavFab?, haze: HazeSta
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
         // The + keeps its place while switching between two tabs that both have one.
         var shown by remember { mutableStateOf(fab) }
         LaunchedEffect(fab) { if (fab != null) shown = fab else { kotlinx.coroutines.delay(220); shown = null } }
         val f = fab ?: shown
-        Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
-            if (f != null) Box(
-                Modifier.size(60.dp).clip(CircleShape).hazeEffect(haze, Glass).border(1.dp, GlassEdge, CircleShape).clickable(onClick = f.onClick),
-                contentAlignment = Alignment.Center,
-            ) { Icon(f.icon, f.label, tint = Palette.Teal, modifier = Modifier.size(26.dp)) }
-        }
+        val railHeight = RailItem * items.size + 8.dp
+        if (f != null) Box(
+            Modifier.offset(y = railHeight / 2 + 12.dp + 30.dp).size(60.dp).clip(CircleShape).hazeEffect(haze, Glass).border(1.dp, GlassEdge, CircleShape).clickable(onClick = f.onClick),
+            contentAlignment = Alignment.Center,
+        ) { Icon(f.icon, f.label, tint = Palette.Teal, modifier = Modifier.size(26.dp)) }
     }
 }
 

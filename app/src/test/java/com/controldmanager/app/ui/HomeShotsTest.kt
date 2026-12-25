@@ -81,6 +81,14 @@ class HomeShotsTest {
                             Box(Modifier.fillMaxSize().background(Palette.Bg).padding(start = if (w >= 600) RailSpace else 0.dp)) {
                                 HomePage(rememberNavController(), {}, state, showBlocked = true, refreshing = false, onRefresh = {})
                             }
+                            // The side nav; with the + (as on Profiles) in light, without it (as here) in dark.
+                            if (w >= 600) NavRail(
+                                listOf(
+                                    NavItem("home", "Home", Solar.SmartHome, Solar.SmartHome), NavItem("profiles", "Profiles", Solar.Tuning, Solar.TuningSelected),
+                                    NavItem("endpoints", "Endpoints", Solar.Devices, Solar.DevicesSelected), NavItem("analytics", "Analytics", Solar.Insights, Solar.InsightsSelected),
+                                ),
+                                "home", if (tone == "night") null else NavFab("x", Solar.Add, "New") {}, androidx.compose.runtime.remember { dev.chrisbanes.haze.HazeState() },
+                            ) {}
                         }
                     }
                 }
