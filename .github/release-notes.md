@@ -1,7 +1,7 @@
 **Install:** download `DNS-OTG-1.0.9.apk` below and open it on your phone (Android 8.0 or newer). It updates earlier versions in place and keeps you signed in.
 
 ### New
-- **Home page:** the first tab now shows whether this device uses Control D, your last 24 hours, which endpoints are active or have gone quiet, and a quick check for sites that won't load, with a button to allow them. **Preferences moved to the gear at the top of Home.**
+- **Home page:** the first tab now shows whether this device uses Control D, your last 24 hours, which endpoints are active or have gone quiet, what was blocked recently, and a quick check for sites that won't load, with a button to allow them. **Preferences moved to the gear at the top of Home.**
 - **Usage on each profile:** queries in the last 24 hours, split into blocked, bypassed and redirected. Locked profiles have a Locked tag.
 - **Seven new widgets (beta)**, each resizable and opening the right place in the app:
   - **Connection:** whether this device uses Control D, with its endpoint, profile and latency
@@ -15,6 +15,8 @@
 - **Lotteries filter:** Control D's new filter has its own ticket icon. Most lottery sites moved there from Gambling, so if you block Gambling but not Lotteries, the Gambling card now says so and lets you turn Lotteries on.
 
 ### Improved
+- **Tablets, Googlebook and Chromebook:** Home uses two or three columns, blocked sites have a right-click menu (or long press), Ctrl+R refreshes and Ctrl+F jumps to the site check
+- **Phones stay in portrait.** Tablets, unfolded foldables and bigger screens still turn and resize freely
 - **Service icons** stay up to date (each one is checked again after a week), follow the dashboard's colours so black logos no longer vanish on dark, and 23 services without a Control D icon now have one
 - **Smoother charts:** Analytics and the activity widget draw soft curves instead of sharp spikes, and Analytics has a faint fill under each line. The numbers are the same.
 

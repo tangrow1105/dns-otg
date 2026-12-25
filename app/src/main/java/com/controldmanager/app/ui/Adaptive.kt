@@ -19,6 +19,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -34,10 +38,10 @@ import dev.chrisbanes.haze.hazeEffect
  * profile. Nothing changes on a phone.
  */
 
-/** How the window is laid out: [rail] from 600dp wide, [twoPane] from 900dp. */
-class WindowLayout(val rail: Boolean, val twoPane: Boolean) {
+/** How the window is laid out: [rail] from 600dp wide, [twoPane] from 900dp, and Home in [threeColumns] from 1200dp. */
+class WindowLayout(val rail: Boolean, val twoPane: Boolean, val threeColumns: Boolean = false) {
     companion object {
-        fun of(width: Dp) = WindowLayout(rail = width >= 600.dp, twoPane = width >= 900.dp)
+        fun of(width: Dp) = WindowLayout(rail = width >= 600.dp, twoPane = width >= 900.dp, threeColumns = width >= 1200.dp)
     }
 }
 
@@ -155,4 +159,29 @@ fun ProfilesTwoPane(nav: NavHostController) {
  */
 object KeyShortcuts {
     var handler: ((android.view.KeyEvent) -> Boolean)? = null
+    /** Ctrl+R on the screen in view, and Ctrl+F where there's something to type in but no search of its own. */
+    var refresh: (() -> Unit)? = null
+    var find: (() -> Unit)? = null
+}
+
+/** Makes Ctrl+R run [onRefresh] while this is shown. */
+@Composable
+fun RefreshShortcut(onRefresh: () -> Unit) {
+    val latest by rememberUpdatedState(onRefresh)
+    DisposableEffect(Unit) {
+        val run = { latest() }
+        KeyShortcuts.refresh = run
+        // The next screen may have taken over already.
+        onDispose { if (KeyShortcuts.refresh === run) KeyShortcuts.refresh = null }
+    }
+}
+
+/** A mouse's right button (or a two-finger tap on a touchpad). */
+fun Modifier.onRightClick(action: () -> Unit) = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val e = awaitPointerEvent(PointerEventPass.Initial)
+            if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) { e.changes.forEach { it.consume() }; action() }
+        }
+    }
 }

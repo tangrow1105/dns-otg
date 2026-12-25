@@ -123,3 +123,24 @@ internal fun MiniChart(all: List<SeriesPoint>, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** This device's latency over the last day, in the accent colour, with gaps where nothing was measured. */
+@Composable
+internal fun LatencyLine(log: List<Pair<Long, Int>>, modifier: Modifier = Modifier) {
+    val color = Palette.Teal
+    Canvas(modifier) {
+        val stroke = 2.dp.toPx()
+        val now = System.currentTimeMillis() / 1000
+        val lo = log.minOf { it.second } * 0.8f
+        val hi = (log.maxOf { it.second } * 1.05f).coerceAtLeast(lo + 10)
+        fun x(sec: Long) = stroke + (1 - (now - sec) / DAY_SEC.toFloat()).coerceIn(0f, 1f) * (size.width - 2 * stroke)
+        fun y(ms: Int) = size.height - stroke - (ms - lo) / (hi - lo) * (size.height - 2 * stroke)
+        com.controldmanager.app.widget.latencyRuns(log).filter { it.size > 1 }.forEach { run ->
+            val path = Path()
+            smoothLine(FloatArray(run.size) { x(run[it].first) }, FloatArray(run.size) { y(run[it].second) }, path::moveTo, path::cubicTo)
+            val area = Path().apply { addPath(path); lineTo(x(run.last().first), size.height); lineTo(x(run.first().first), size.height); close() }
+            drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.24f), color.copy(alpha = 0f))))
+            drawPath(path, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
+}

@@ -163,12 +163,16 @@ object OpenRequest {
     /** Opens the activity log on this search instead of Statistics. */
     var logSearch by mutableStateOf<String?>(null)
         private set
+    /** With [logSearch]: only queries with this action. */
+    var logAction: Int? = null
+        private set
     /** A tab, or a profile's or endpoint's page. */
     var route by mutableStateOf<String?>(null)
         private set
 
-    fun stats(label: String, seconds: Long, endpointId: String? = null, profileId: String? = null, category: String? = null, search: String? = null) {
+    fun stats(label: String, seconds: Long, endpointId: String? = null, profileId: String? = null, category: String? = null, search: String? = null, blockedOnly: Boolean = false) {
         logSearch = search
+        logAction = if (blockedOnly) com.controldmanager.app.api.Do.BLOCK else null
         statsFor = if (search == null) StatsFor(endpointId, profileId, category) else null
         statsRange = label to seconds
     }
@@ -436,6 +440,7 @@ fun <T> LoaderBox(
     content: @Composable (T) -> Unit,
 ) {
     val data = loader.data
+    RefreshShortcut { onRefresh?.invoke() ?: loader.reload() }
     when {
         data != null -> PullToRefreshBox(
             isRefreshing = loader.loading,

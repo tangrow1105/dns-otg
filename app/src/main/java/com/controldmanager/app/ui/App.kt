@@ -140,7 +140,7 @@ private fun MainScaffold(onLogout: () -> Unit) {
         launchSingleTop = true
         restoreState = true
     }
-    // Hardware keyboard: Ctrl+1 to 4 switch tabs, Ctrl+N is the screen's +, Ctrl+F searches.
+    // Hardware keyboard: Ctrl+1 to 4 switch tabs, Ctrl+N is the screen's +, Ctrl+F searches, Ctrl+R refreshes.
     DisposableEffect(nav) {
         KeyShortcuts.handler = { e ->
             if (e.action != android.view.KeyEvent.ACTION_DOWN || !e.isCtrlPressed) false
@@ -150,7 +150,8 @@ private fun MainScaffold(onLogout: () -> Unit) {
                     val f = searchHost.active?.action ?: nav.currentBackStackEntry?.destination?.route?.let { fabState.fabs[it] }
                     f?.onClick?.invoke(); f != null
                 }
-                android.view.KeyEvent.KEYCODE_F -> { searchHost.active?.state?.let { it.open = true; true } ?: false }
+                android.view.KeyEvent.KEYCODE_F -> { searchHost.active?.state?.let { it.open = true; true } ?: KeyShortcuts.find?.let { it(); true } ?: false }
+                android.view.KeyEvent.KEYCODE_R -> KeyShortcuts.refresh?.let { it(); true } ?: false
                 else -> false
             }
         }
@@ -523,6 +524,13 @@ private fun AccountScreen(nav: NavHostController, onLogout: () -> Unit) {
                 { ThemePref.set(ctx, listOf("system", "light", "dark")[it]) },
             )
             AppearanceOptions()
+            Spacer(Modifier.height(12.dp))
+            val showBlocked = HomePrefs.showBlocked(ctx)
+            GroupRow(
+                "Recently blocked on Home", first = true, last = true, subtitle = "List the latest blocked sites on the first page", fill = Palette.Card,
+                icon = { Icon(Solar.ForbiddenCircle, null, tint = Palette.Teal) },
+                trailing = { CdSwitch(showBlocked, { HomePrefs.setShowBlocked(ctx, it) }) },
+            ) { HomePrefs.setShowBlocked(ctx, !showBlocked) }
 
             // Same as controld.com/config: what this device looks like to Control D.
             StatusSection()

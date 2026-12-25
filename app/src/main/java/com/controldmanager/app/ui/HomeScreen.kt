@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -19,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -37,12 +39,35 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /** Whether this device's DNS goes through Control D. [checked] is false when there was no way to tell (offline). */
-private class DeviceLink(val checked: Boolean, val resolver: String?, val protocol: String?, val latencyMs: Int?)
+internal class DeviceLink(val checked: Boolean, val resolver: String?, val protocol: String?, val latencyMs: Int?)
 
-private class Day(val series: List<SeriesPoint>, val use: ActionUse, val change: Int?)
+internal class Day(val series: List<SeriesPoint>, val use: ActionUse, val change: Int?, val biggest: EndpointChange? = null)
+
+/** The endpoint whose traffic changed most against the day before. */
+internal class EndpointChange(val endpointId: String, val pct: Int)
+
+/** One entry of "Recently blocked", with what blocked it already named. */
+internal class BlockedSite(val domain: String, val endpointId: String, val profileId: String, val atSec: Long, val reason: String, val icon: ImageVector)
+
+/** Everything Home shows; null while it's loading. */
+internal class HomeState(
+    val devices: List<Device>? = null, val devicesError: String? = null,
+    val link: DeviceLink? = null, val latency: List<Pair<Long, Int>> = emptyList(), val pop: PopLocation? = null,
+    val day: Day? = null, val dayError: String? = null,
+    val gap: LotteryGap? = null, val blocked: List<BlockedSite>? = null,
+)
+
+/** Whether Home lists recently blocked sites (Preferences), for those who'd rather not have domains on the first page. */
+object HomePrefs {
+    private const val KEY = "home_show_blocked"
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("controldmanager_ui", Context.MODE_PRIVATE)
+    private var shown by mutableStateOf<Boolean?>(null)
+    fun showBlocked(ctx: Context) = shown ?: prefs(ctx).getBoolean(KEY, true)
+    fun setShowBlocked(ctx: Context, on: Boolean) { shown = on; prefs(ctx).edit().putBoolean(KEY, on).apply() }
+}
 
 /** Profiles that block Gambling but leave Lotteries open. */
-private class LotteryGap(val profiles: List<ProfileRef>)
+internal class LotteryGap(val profiles: List<ProfileRef>)
 
 private const val PREF_LOTTERY_HIDDEN = "home_lotteries_hidden"
 
@@ -59,6 +84,9 @@ fun HomeScreen(nav: NavHostController, openTab: (String) -> Unit) {
     val link = rememberKeptLoader("home.link") { loadLink(ctx, session) }
     val network = rememberKeptLoader("home.network") { session.api.network() }
     val day = rememberKeptLoader("home.day") { loadDay(session) }
+    val showBlocked = HomePrefs.showBlocked(ctx)
+    val blocked = rememberKeptLoader("home.blocked", showBlocked) { if (showBlocked) loadBlocked(session) else emptyList() }
+    LiveRefresh(blocked, 30_000)
     LiveRefresh(devices, 60_000)
     LiveRefresh(link, 60_000)
     LiveRefresh(day, 60_000)
@@ -66,16 +94,35 @@ fun HomeScreen(nav: NavHostController, openTab: (String) -> Unit) {
     val list = devices.data
     val profiles = list.orEmpty().flatMap { listOfNotNull(it.profile, it.profile2) }.distinctBy { it.pk }
     val gap = rememberKeptLoader("home.lotteries", profiles.map { it.pk }) { loadLotteryGap(session, profiles) }
-    val prefs = remember { ctx.getSharedPreferences("controldmanager_ui", Context.MODE_PRIVATE) }
-    var hidden by remember { mutableStateOf(prefs.getStringSet(PREF_LOTTERY_HIDDEN, null).orEmpty().toSet()) }
-
-    val endpoint = link.data?.resolver?.let { uid -> list?.firstOrNull { it.pk == uid || it.resolvers?.uid == uid } }
-    val pop = network.data?.let { n -> n.locations.firstOrNull { it.code == n.currentPop } }
-    val loaders = listOf(devices, link, network, day, gap)
+    val loaders = listOf(devices, link, network, day, gap, blocked)
     // The spinner is for a pull only: loading in the background shouldn't pull the page down by itself.
     var pulled by remember { mutableStateOf(false) }
     val loading = loaders.any { it.loading }
     LaunchedEffect(loading) { if (!loading) pulled = false }
+    // The latency widget's readings; read again with each new one.
+    val latency = remember(link.data) { com.controldmanager.app.widget.latencyReadings(ctx) }
+    val refresh = { pulled = true; loaders.forEach { it.reload() } }
+    RefreshShortcut(refresh)
+
+    HomePage(
+        nav, openTab,
+        HomeState(
+            list, devices.error, link.data, latency, network.data?.let { n -> n.locations.firstOrNull { it.code == n.currentPop } },
+            day.data, day.error, gap.data, blocked.data,
+        ),
+        showBlocked, refreshing = pulled && loading, onRefresh = refresh,
+    )
+}
+
+/** Home itself, from what was loaded. One column on a phone, two on a tablet, three in a wide window. */
+@Composable
+internal fun HomePage(nav: NavHostController, openTab: (String) -> Unit, h: HomeState, showBlocked: Boolean, refreshing: Boolean, onRefresh: () -> Unit) {
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("controldmanager_ui", Context.MODE_PRIVATE) }
+    var hidden by remember { mutableStateOf(prefs.getStringSet(PREF_LOTTERY_HIDDEN, null).orEmpty().toSet()) }
+    val list = h.devices
+    val pop = h.pop
+    val endpoint = h.link?.resolver?.let { uid -> list?.firstOrNull { it.pk == uid || it.resolvers?.uid == uid } }
 
     Scaffold(
         topBar = {
@@ -89,17 +136,17 @@ fun HomeScreen(nav: NavHostController, openTab: (String) -> Unit) {
     ) { pad ->
         val scroll = rememberScrollState()
         PullToRefreshBox(
-            isRefreshing = pulled && loading,
-            onRefresh = { pulled = true; loaders.forEach { it.reload() } },
+            isRefreshing = refreshing,
+            onRefresh = onRefresh,
             modifier = Modifier.padding(pad).fillMaxSize(),
         ) {
             TopScrollFade(isScrolled = { scroll.value > 0 }) {
-                val status: @Composable () -> Unit = { StatusCard(nav, link.data, endpoint, list, pop) }
+                val status: @Composable () -> Unit = { StatusCard(nav, h.link, endpoint, list, pop, h.latency) }
                 val notes: @Composable () -> Unit = {
                     if (pop != null && !pop.healthy) NoteCard(
                         Solar.CloudOff, "Outage in ${pop.city}", "The Control D location serving you has a problem.", onHide = null,
                     ) { nav.navigate("network") }
-                    val open = gap.data?.profiles.orEmpty().filter { it.pk !in hidden }
+                    val open = h.gap?.profiles.orEmpty().filter { it.pk !in hidden }
                     if (open.isNotEmpty()) NoteCard(
                         Solar.Ticket,
                         if (open.size == 1) "Lotteries is off in ${open[0].name}" else "Lotteries is off in ${open.size} profiles",
@@ -110,20 +157,27 @@ fun HomeScreen(nav: NavHostController, openTab: (String) -> Unit) {
                         },
                     ) { nav.navigate("profile/${open[0].pk}") }
                 }
-                val usage: @Composable () -> Unit = { DayCard(day) }
-                val tiles: @Composable () -> Unit = { EndpointTiles(nav, list, devices.error) { openTab("endpoints") } }
+                val usage: @Composable () -> Unit = { DayCard(h.day, h.dayError, list) }
+                val tiles: @Composable () -> Unit = { EndpointTiles(nav, list, h.devicesError) { openTab("endpoints") } }
                 val check: @Composable () -> Unit = { SiteCheckCard(nav, endpoint ?: list?.firstOrNull { !it.resolvers?.uid.isNullOrBlank() }) }
+                val recent: @Composable () -> Unit = { if (showBlocked) BlockedCard(h.blocked, list) }
 
                 Box(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp), contentAlignment = Alignment.TopCenter) {
                     val bottom = 16.dp + LocalBottomBarSpace.current
-                    if (LocalWindowLayout.current.twoPane) Row(
-                        Modifier.widthIn(max = 1200.dp).padding(top = 4.dp, bottom = bottom), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    val layout = LocalWindowLayout.current
+                    // Filled so the columns end up about as tall as each other.
+                    val columns: List<List<@Composable () -> Unit>> = when {
+                        layout.threeColumns -> listOf(listOf(status, notes, tiles, check), listOf(usage), listOf(recent)).let { if (showBlocked) it else listOf(listOf(status, notes, tiles), listOf(usage, check)) }
+                        layout.twoPane -> listOf(listOf(status, notes, tiles, check), listOf(recent, usage))
+                        else -> emptyList()
+                    }
+                    if (columns.isNotEmpty()) Row(
+                        Modifier.widthIn(max = if (columns.size == 3) 1500.dp else 1200.dp).padding(top = 4.dp, bottom = bottom), horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) { status(); usage() }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) { notes(); tiles(); check() }
+                        columns.forEach { cards -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) { cards.forEach { it() } } }
                     } else Column(
                         Modifier.widthIn(max = 640.dp).padding(top = 4.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) { status(); notes(); usage(); tiles(); check() }
+                    ) { status(); notes(); usage(); tiles(); check(); recent() }
                 }
             }
         }
@@ -152,8 +206,32 @@ private suspend fun loadDay(session: Session): Day = coroutineScope {
     val before = async {
         runCatching { ActionUse.of(session.api.statSeries(region, TimeRange("24h", DAY_SEC, end = now - DAY_SEC * 1000), StatScope(), buckets = 24)).total }.getOrDefault(0L)
     }
+    val trend = async { runCatching { session.api.statTrend(region, TimeRange("24h", DAY_SEC, end = now), StatScope()) }.getOrDefault(emptyList()) }
     val use = ActionUse.of(current.await())
-    Day(current.await(), use, changePct(use.total, before.await()))
+    Day(current.await(), use, changePct(use.total, before.await()), biggestChange(trend.await()))
+}
+
+/**
+ * The endpoint that grew or shrank most (by how many times, so doubling and halving weigh the same). Small endpoints jump
+ * around for no reason, and ones that stopped are already listed as quiet, so neither counts; nor does a small change.
+ */
+internal fun biggestChange(trend: List<TrendItem>): EndpointChange? = trend
+    .filter { it.baseline >= 100 && it.current > 0 && maxOf(it.baseline, it.current) >= 500 }
+    .maxByOrNull { maxOf(it.current.toDouble() / it.baseline, it.baseline.toDouble() / it.current) }
+    ?.let { EndpointChange(it.endpointId, changePct(it.current, it.baseline) ?: 0) }?.takeIf { kotlin.math.abs(it.pct) >= 25 }
+
+/** The latest blocked sites, each once per endpoint, so one busy app can't fill the list. */
+private suspend fun loadBlocked(session: Session): List<BlockedSite> {
+    val log = session.api.activityLog(session.analyticsRegion(null), TimeRange("24h", DAY_SEC), 0, LogQuery(action = Do.BLOCK))
+    return log.filter { it.domain.isNotBlank() }.distinctBy { it.domain to it.endpointId }.take(5).map { e ->
+        val source = when (e.trigger) { "service" -> "svc"; "custom" -> "rules"; else -> e.trigger }
+        val (icon, reason) = verdictReason(session, DomainVerdict(source, "0", e.triggerValue, null, null))
+        BlockedSite(
+            e.domain, e.endpointId, e.profileId, e.epochMs / 1000,
+            // "Ads & Trackers - Balanced" is more than fits; which mode it was is in the log.
+            reason.substringBefore(" - ").removePrefix("the ").replaceFirstChar { it.uppercase() }, icon,
+        )
+    }
 }
 
 private suspend fun loadLotteryGap(session: Session, profiles: List<ProfileRef>): LotteryGap = coroutineScope {
@@ -166,7 +244,9 @@ private suspend fun loadLotteryGap(session: Session, profiles: List<ProfileRef>)
 // ---------- This device ----------
 
 @Composable
-private fun StatusCard(nav: NavHostController, link: DeviceLink?, endpoint: Device?, devices: List<Device>?, pop: PopLocation?) {
+private fun StatusCard(
+    nav: NavHostController, link: DeviceLink?, endpoint: Device?, devices: List<Device>?, pop: PopLocation?, latency: List<Pair<Long, Int>>,
+) {
     val using = link?.resolver != null
     val color = when {
         link == null || !link.checked -> Palette.Muted
@@ -227,6 +307,15 @@ private fun StatusCard(nav: NavHostController, link: DeviceLink?, endpoint: Devi
                     )
                 }
             }
+            // One or two readings aren't a line yet.
+            if (latency.size >= 3) {
+                Spacer(Modifier.height(12.dp))
+                LatencyLine(latency, Modifier.fillMaxWidth().height(38.dp))
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Latency, usually ${com.controldmanager.app.widget.median(latency.map { it.second })} ms", style = MaterialTheme.typography.labelSmall, color = Palette.Muted)
+                    Text("Now", style = MaterialTheme.typography.labelSmall, color = Palette.Muted)
+                }
+            }
         } else if (link?.checked == true && devices != null) {
             Spacer(Modifier.height(14.dp))
             CdButton(
@@ -278,8 +367,7 @@ private fun NoteCard(icon: ImageVector, title: String, text: String, onHide: (()
 // ---------- Last 24 hours ----------
 
 @Composable
-private fun DayCard(day: Loader<Day>) {
-    val d = day.data
+private fun DayCard(d: Day?, error: String?, devices: List<Device>?) {
     // Statistics opens on the same 24 hours.
     CdCard(Modifier.fillMaxWidth(), onClick = { OpenRequest.stats("24h", DAY_SEC) }) {
         Column(Modifier.padding(16.dp)) {
@@ -288,7 +376,7 @@ private fun DayCard(day: Loader<Day>) {
                 Icon(Solar.ChevronRight, null, tint = Palette.Muted)
             }
             when {
-                d == null && day.error != null -> Text(day.error!!, color = Palette.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                d == null && error != null -> Text(error, color = Palette.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
                 d == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 20.dp))
                 d.use.total == 0L -> Text(
                     "No queries yet. Usage shows here for endpoints with Analytics on.",
@@ -315,6 +403,23 @@ private fun DayCard(day: Loader<Day>) {
                     }
                     Spacer(Modifier.height(12.dp))
                     ActionSplit(d.use)
+                    val device = d.biggest?.let { b -> devices?.firstOrNull { it.pk == b.endpointId } }
+                    if (device != null) {
+                        val pct = d.biggest.pct
+                        Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(1.dp).background(Palette.Outline.copy(alpha = 0.8f)))
+                        Row(
+                            Modifier.fillMaxWidth().clip(cdShape(10)).clickable { OpenRequest.stats("24h", DAY_SEC, endpointId = device.pk) }.padding(top = 12.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            DeviceGlyph(device.icon, 20)
+                            Text("Biggest change", color = Palette.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 10.dp))
+                            Text(
+                                device.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f),
+                            )
+                            Text(" ${if (pct > 0) "+" else ""}$pct%", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = if (pct > 0) Palette.Orange else Palette.Muted)
+                        }
+                    }
                 }
             }
         }
@@ -380,6 +485,75 @@ private fun Tile(icon: ImageVector, color: Color, big: String, unit: String, tex
     }
 }
 
+// ---------- Recently blocked ----------
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun BlockedCard(sites: List<BlockedSite>?, devices: List<Device>?) {
+    val ctx = LocalContext.current
+    val runner = rememberRunner()
+    var allowing by remember { mutableStateOf<BlockedSite?>(null) }
+    CdCard(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable { OpenRequest.stats("24h", DAY_SEC, search = "", blockedOnly = true) }.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Recently blocked", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Icon(Solar.ChevronRight, "All blocked queries", tint = Palette.Muted)
+        }
+        when {
+            sites == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
+            sites.isEmpty() -> Text(
+                "Nothing blocked in the last 24 hours. This needs endpoints with Full Analytics.",
+                color = Palette.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            )
+            else -> Column(Modifier.padding(horizontal = 6.dp).padding(bottom = 8.dp)) {
+                sites.forEach { site ->
+                    var menu by remember(site.domain, site.endpointId) { mutableStateOf(false) }
+                    val device = devices?.firstOrNull { it.pk == site.endpointId }
+                    val openLog = { OpenRequest.stats("24h", DAY_SEC, search = site.domain) }
+                    Box {
+                        Row(
+                            Modifier.fillMaxWidth().clip(cdShape(14)).onRightClick { menu = true }
+                                .combinedClickable(onClick = openLog, onLongClick = { menu = true }, onLongClickLabel = "More")
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(36.dp).clip(CircleShape).background(StatBlocked.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
+                                Icon(site.icon, null, Modifier.size(18.dp), tint = Palette.Red)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(site.domain, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(site.reason + if (device != null) " · " else "", color = Palette.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    if (device != null) {
+                                        DeviceGlyph(device.icon, 13, Palette.Muted)
+                                        Text(" ${device.name}", color = Palette.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    }
+                                }
+                            }
+                            activityAge(site.atSec, LocalNowSec.current)?.let { Text(it, color = Palette.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp)) }
+                        }
+                        CdMenu(menu, { menu = false }) {
+                            CdMenuItem({ Text("Open in log") }, { menu = false; openLog() }, leadingIcon = { Icon(Solar.ListAlt, null) })
+                            // Not over a rule of your own: a second one for the same domain would clash with it.
+                            if (site.icon !== Solar.Rules) CdMenuItem({ Text("Allow it") }, { menu = false; allowing = site }, leadingIcon = { Icon(Solar.CheckCircle, null, tint = Palette.Teal) })
+                            CdMenuItem({ Text("Copy domain") }, { menu = false; copyToClipboard(ctx, "Domain", site.domain) }, leadingIcon = { Icon(Solar.ContentCopy, null) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+    allowing?.let { site ->
+        CreateRuleFromLogDialog(
+            listOf(site.domain), initialProfileId = site.profileId.ifBlank { devices?.firstOrNull { it.pk == site.endpointId }?.profile?.pk }, runner = runner,
+            onDismiss = { allowing = null }, initialAction = Do.BYPASS,
+        )
+    }
+}
+
 // ---------- Site won't load? ----------
 
 private class SiteAnswer(val result: DomainTestResult, val icon: ImageVector?, val reason: String?)
@@ -397,6 +571,13 @@ private fun SiteCheckCard(nav: NavHostController, endpoint: Device?) {
     var error by remember { mutableStateOf<String?>(null) }
     var allowing by remember { mutableStateOf(false) }
     val name = normalizeDomain(domain)
+    // Ctrl+F lands here.
+    val field = remember { androidx.compose.ui.focus.FocusRequester() }
+    DisposableEffect(field) {
+        val find = { runCatching { field.requestFocus() }; Unit }
+        KeyShortcuts.find = find
+        onDispose { if (KeyShortcuts.find === find) KeyShortcuts.find = null }
+    }
 
     fun check() {
         val uid = endpoint?.resolvers?.uid ?: return
@@ -441,7 +622,7 @@ private fun SiteCheckCard(nav: NavHostController, endpoint: Device?) {
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { check() }),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusRequester(field),
             )
             error?.let { Text(it, color = Palette.Red, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 10.dp)) }
             answer?.let { a ->

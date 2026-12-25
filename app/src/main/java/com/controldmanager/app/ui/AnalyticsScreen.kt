@@ -1033,7 +1033,12 @@ private fun ActivityLogView(
 
     // Opened from a widget for one domain.
     LaunchedEffect(OpenRequest.logSearch) {
-        OpenRequest.logSearch?.let { search.query = it; search.open = true; OpenRequest.searchTaken() }
+        OpenRequest.logSearch?.let {
+            query = LogQuery(action = OpenRequest.logAction, search = query.search)
+            search.query = it
+            search.open = it.isNotEmpty()
+            OpenRequest.searchTaken()
+        }
     }
     // Search runs on the server (searchQuestion), shortly after typing stops.
     LaunchedEffect(q) {

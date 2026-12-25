@@ -58,6 +58,8 @@ internal object LatencyLog {
 /** For Home, which checks the same thing. */
 internal fun recordLatency(ctx: Context, ms: Int) = LatencyLog.record(ctx, ms)
 
+internal fun latencyReadings(ctx: Context) = LatencyLog.read(ctx)
+
 internal fun median(values: List<Int>): Int = values.sorted().let { if (it.isEmpty()) 0 else (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
 
 /** The same check as Home: "on", "off", or "unknown" with the last answer when there was no way to tell. */
