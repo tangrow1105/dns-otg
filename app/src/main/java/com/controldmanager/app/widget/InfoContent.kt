@@ -181,10 +181,13 @@ private fun ColumnScope.Connection(l: Look, d: JSONObject) {
     }
     Title(l, "Connection", at)
     Row(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-        Column(GlanceModifier.width(128.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // The protocol goes under the title where there's room, so the latency's line isn't cut short.
+        val under = protocol(d.optString("protocol")).takeIf { state == "on" && l.body >= 104 }.orEmpty()
+        Column(GlanceModifier.width(if (state == "on") 112.dp else 128.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Orb(icon, if (l.body >= 180) 76 else if (l.body >= 84) 56 else 30, tint, soft)
             Spacer(GlanceModifier.height(if (l.body >= 84) 7.dp else 2.dp))
             T(title, c.text, 13, bold = true, align = TextAlign.Center)
+            if (under.isNotEmpty()) T(under, c.muted, 12, align = TextAlign.Center)
         }
         Spacer(GlanceModifier.width(12.dp))
         Column(GlanceModifier.defaultWeight()) {
@@ -192,7 +195,7 @@ private fun ColumnScope.Connection(l: Look, d: JSONObject) {
                 "on" -> {
                     val rows = listOf(
                         Triple(Solar.Devices, "Endpoint", endpoint.ifBlank { "Not in this account" }),
-                        Triple(Solar.Stopwatch, "Latency", listOfNotNull("$ms ms".takeIf { ms >= 0 }, protocol(d.optString("protocol")).ifBlank { null }).joinToString(" · ").ifBlank { "-" }),
+                        Triple(Solar.Stopwatch, "Latency", listOfNotNull("$ms ms".takeIf { ms >= 0 }, protocol(d.optString("protocol")).takeIf { it.isNotBlank() && under.isEmpty() }).joinToString(" · ").ifBlank { "-" }),
                         Triple(Solar.Tuning, "Profile", d.optString("profile").ifBlank { "-" }),
                         Triple(Solar.Global, d.optString("city").ifBlank { "Service" }, if (d.optBoolean("healthy", true)) "Healthy" else "Outage"),
                     )
@@ -323,11 +326,13 @@ private fun ColumnScope.Pause(l: Look, d: JSONObject) {
             PauseButton(l, "1 h", 60, GlanceModifier.defaultWeight(), 32)
         }
     } else Row(GlanceModifier.fillMaxWidth()) {
-        PauseButton(l, if (l.small) "5m" else "5 min", 5, GlanceModifier.defaultWeight(), if (l.body >= 180) 60 else if (l.body >= 80) 46 else 34)
+        // Bigger buttons rather than empty space on a taller widget.
+        val tall = if (l.body >= 80) (l.body * 0.5f).toInt().coerceIn(46, 84) else 34
+        PauseButton(l, if (l.small) "5m" else "5 min", 5, GlanceModifier.defaultWeight(), tall)
         Spacer(GlanceModifier.width(8.dp))
-        PauseButton(l, if (l.small) "15m" else "15 min", 15, GlanceModifier.defaultWeight(), if (l.body >= 180) 60 else if (l.body >= 80) 46 else 34)
+        PauseButton(l, if (l.small) "15m" else "15 min", 15, GlanceModifier.defaultWeight(), tall)
         Spacer(GlanceModifier.width(8.dp))
-        PauseButton(l, if (l.small) "1h" else "1 h", 60, GlanceModifier.defaultWeight(), if (l.body >= 180) 60 else if (l.body >= 80) 46 else 34)
+        PauseButton(l, if (l.small) "1h" else "1 h", 60, GlanceModifier.defaultWeight(), tall)
     }
 }
 
@@ -489,7 +494,7 @@ private fun ColumnScope.Endpoints(l: Look, d: JSONObject) {
     Image(ImageProvider(bar), null, GlanceModifier.fillMaxWidth().height(6.dp), contentScale = ContentScale.FillBounds)
     Spacer(GlanceModifier.height(6.dp))
     @Composable
-    fun Line(r: JSONObject) = Row(GlanceModifier.fillMaxWidth().height(38.dp).clickable(open(r)), verticalAlignment = Alignment.CenterVertically) {
+    fun Line(r: JSONObject, modifier: GlanceModifier) = Row(modifier.height(38.dp).clickable(open(r)), verticalAlignment = Alignment.CenterVertically) {
         DeviceIcon(r)
         Spacer(GlanceModifier.width(10.dp))
         Column(GlanceModifier.defaultWeight()) {
@@ -499,8 +504,16 @@ private fun ColumnScope.Endpoints(l: Look, d: JSONObject) {
         T(seen(l.ctx, r.optLong("last")) + "  ", c.muted, 12)
         Dot(r.optLong("last"))
     }
-    if (l.preview) Column(GlanceModifier.fillMaxWidth().defaultWeight()) { rows.take(((l.body - 52) / 38).toInt().coerceIn(1, 9)).forEach { Line(it) } }
-    else LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) { items(rows.size) { i -> Line(rows[i]) } }
+    // Side by side on a wide widget, so more fit without scrolling.
+    val columns = if (l.w >= 460) 2 else 1
+    val cell = (l.w - 24 * (columns - 1)) / columns
+    val pairs = rows.chunked(columns)
+    @Composable
+    fun Pair(pair: List<JSONObject>) = Row(GlanceModifier.fillMaxWidth()) {
+        pair.forEachIndexed { i, r -> if (i > 0) Spacer(GlanceModifier.width(24.dp)); Line(r, GlanceModifier.width(cell.dp)) }
+    }
+    if (l.preview) Column(GlanceModifier.fillMaxWidth().defaultWeight()) { pairs.take(((l.body - 52) / 38).toInt().coerceIn(1, 9)).forEach { Pair(it) } }
+    else LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) { items(pairs.size) { i -> Pair(pairs[i]) } }
 }
 
 // ---------- Daily digest ----------
@@ -521,10 +534,14 @@ private fun ColumnScope.DigestBody(l: Look, d: JSONObject) {
     }
     Title(l, "Daily digest", day)
     val large = l.layout == WidgetLayout.LARGE
+    val room = l.body - 168
+    val spots = if (large && room >= 38) d.rows("rows").take((room / 38).toInt().coerceIn(1, 2)) else emptyList()
+    // The most blocked domain has its own row below: no need to say it twice.
+    val text = lines.filterNot { line -> spots.any { it.optString("detail").startsWith("Blocked most") && it.optString("title") in line } }
     if (large) Spacer(GlanceModifier.height(6.dp)) else Spacer(GlanceModifier.defaultWeight())
     T(d.optString("headline"), c.text, if (large) 17 else 15, bold = true, lines = 2)
     Spacer(GlanceModifier.height(4.dp))
-    T(lines.joinToString(" "), c.muted, if (l.body >= 84) 13 else 12, lines = if (large) 3 else ((l.body - 40) / 16).toInt().coerceIn(1, 4))
+    T(text.joinToString(" "), c.muted, if (l.body >= 84) 13 else 12, lines = if (large) 3 else ((l.body - 40) / 16).toInt().coerceIn(1, 4))
     Spacer(GlanceModifier.defaultWeight())
     if (!large) return
     Row(GlanceModifier.fillMaxWidth()) {
@@ -538,11 +555,10 @@ private fun ColumnScope.DigestBody(l: Look, d: JSONObject) {
             Column(GlanceModifier.defaultWeight().cornerRadius(14.dp).background(c.pill).padding(horizontal = 10.dp, vertical = 7.dp)) { T(v, color, 15, bold = true); T(k, c.muted, 11) }
         }
     }
-    val room = l.body - 168
-    if (room < 38) return
+    if (spots.isEmpty()) return
     Spacer(GlanceModifier.height(6.dp))
     Column(GlanceModifier.fillMaxWidth()) {
-        d.rows("rows").take((room / 38).toInt().coerceIn(1, 2)).forEach { r ->
+        spots.forEach { r ->
             val endpoint = r.optString("kind") == "endpoint"
             val go = if (endpoint) openApp(l.ctx, "resolvers/${r.optString("id")}") else openStats(l.ctx, WidgetConfig(range = "7d"), search = r.optString("id"))
             Row(GlanceModifier.fillMaxWidth().height(38.dp).clickable(actionStartActivity(go)), verticalAlignment = Alignment.CenterVertically) {

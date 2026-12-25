@@ -37,7 +37,7 @@ import java.io.File
 class WidgetShotsTest {
     private val out = File("build/widget-shots")
     // A Samsung home screen's cells, plus a tight and a short one.
-    private val sizes = listOf("small" to (168 to 190), "medium" to (358 to 190), "large" to (358 to 300), "tight" to (140 to 110), "short" to (330 to 110))
+    private val sizes = listOf("small" to (168 to 190), "medium" to (358 to 190), "large" to (358 to 300), "tight" to (140 to 110), "short" to (330 to 110), "wide" to (690 to 430), "square" to (294 to 209))
 
     @Test
     fun draw() = runBlocking {
@@ -63,6 +63,8 @@ class WidgetShotsTest {
                         val patchy = listOf(58, 63, 60, 49, 47, 66, 52, 61, 62, 66).mapIndexed { i, v -> now - (if (i < 5) 60_000 - i * 1_500 else (9 - i) * 400) to v }
                         draw("-patchy", sampleData(kind).put("ms", 66).put("log", LatencyLog.encode(patchy)))
                     }
+                    if (kind == WidgetKind.DIGEST) draw("-usual", sampleData(kind).put("lines", "All as usual.\nads.example.com was blocked most, 702 times.")
+                        .put("rows", org.json.JSONArray().put(JSONObject("""{"kind":"domain","id":"ads.example.com","title":"ads.example.com","detail":"Blocked most, 702 times"}"""))))
                     if (kind == WidgetKind.CONNECTION) draw("-off", sampleData(kind).put("state", "off"))
                 }
             }
