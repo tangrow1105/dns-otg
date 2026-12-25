@@ -168,7 +168,7 @@ internal fun HomePage(nav: NavHostController, openTab: (String) -> Unit, h: Home
                     // Filled so the columns end up about as tall as each other.
                     val columns: List<List<@Composable () -> Unit>> = when {
                         layout.threeColumns -> listOf(listOf(status, notes, tiles, check), listOf(usage), listOf(recent)).let { if (showBlocked) it else listOf(listOf(status, notes, tiles), listOf(usage, check)) }
-                        layout.twoPane -> listOf(listOf(status, notes, tiles, check), listOf(recent, usage))
+                        layout.twoPane -> listOf(listOf(status, notes, usage), listOf(recent, tiles, check))
                         else -> emptyList()
                     }
                     if (columns.isNotEmpty()) Row(
