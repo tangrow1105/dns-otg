@@ -197,6 +197,7 @@ private fun MainScaffold(onLogout: () -> Unit) {
                 "domain-test?name={name}",
                 arguments = listOf(navArgument("name") { type = NavType.StringType; nullable = true; defaultValue = null }),
             ) { DomainTestScreen(nav, it.arguments?.getString("name")) }
+            composable("routines") { RoutinesScreen(nav) }
             composable("network") { NetworkScreen(nav) }
             composable("account-settings") { AccountSettingsScreen(nav) }
             composable("profile/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) {
@@ -531,6 +532,13 @@ private fun AccountScreen(nav: NavHostController, onLogout: () -> Unit) {
                 icon = { Icon(Solar.ForbiddenCircle, null, tint = Palette.Teal) },
                 trailing = { CdSwitch(showBlocked, { HomePrefs.setShowBlocked(ctx, it) }) },
             ) { HomePrefs.setShowBlocked(ctx, !showBlocked) }
+
+            SectionHeader("Automation")
+            GroupRow(
+                "Routine shortcuts", first = true, last = true, subtitle = "Pause a profile or switch an endpoint from Modes and Routines", fill = Palette.Card,
+                icon = { Icon(Solar.MagicStick, null, tint = Palette.Teal) },
+                trailing = { Icon(Solar.ChevronRight, null, tint = Palette.Muted) },
+            ) { nav.navigate("routines") }
 
             // Same as controld.com/config: what this device looks like to Control D.
             StatusSection()

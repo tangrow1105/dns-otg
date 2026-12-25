@@ -1090,6 +1090,8 @@ fun TopNavTabs(
     // doesn't stretch edge to edge.
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val compact = maxWidth > 520.dp
+        // With plenty of room every tab shows its name and count, not only the selected one.
+        val named = maxWidth > 760.dp
         val density = androidx.compose.ui.platform.LocalDensity.current
         // Where each tab sits (x, width in px): one highlight pill slides to the selected tab and takes its width.
         val bounds = remember { androidx.compose.runtime.mutableStateMapOf<Int, Pair<Float, Float>>() }
@@ -1124,18 +1126,18 @@ fun TopNavTabs(
                     val fg = animateCdColor(if (on) Palette.Text else Palette.Muted, tween(220), label = "topTabFg")
                     Row(
                         Modifier
-                            .then(if (on) Modifier else if (compact) Modifier.width(72.dp) else Modifier.weight(1f))
+                            .then(if (on || named) Modifier else if (compact) Modifier.width(72.dp) else Modifier.weight(1f))
                             .fillMaxHeight()
                             .onPlaced { c -> bounds[i] = c.positionInParent().x to c.size.width.toFloat() }
                             .clip(shape)
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(i) }
                             .animateContentSize(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
-                            .padding(horizontal = if (on) 16.dp else 0.dp),
+                            .padding(horizontal = if (on || named) 16.dp else 0.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(icon, labels.getOrNull(i), Modifier.size(22.dp), tint = fg)
-                        if (on) {
+                        if (on || named) {
                             Spacer(Modifier.width(8.dp))
                             Text(labels.getOrNull(i).orEmpty(), color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             counts.getOrNull(i)?.let {

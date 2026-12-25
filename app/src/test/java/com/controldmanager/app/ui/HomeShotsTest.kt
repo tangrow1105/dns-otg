@@ -10,16 +10,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.controldmanager.app.api.ControlDApi
 import com.controldmanager.app.api.Device
 import com.controldmanager.app.api.PopLocation
+import com.controldmanager.app.api.Profile
 import com.controldmanager.app.api.ProfileRef
 import com.controldmanager.app.api.SeriesPoint
 import com.controldmanager.app.api.Session
+import com.controldmanager.app.routine.Routine
+import com.controldmanager.app.routine.Routines
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,7 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** Draws Home with example data at phone, tablet and Googlebook sizes, for the "Widget pictures" workflow. */
+/** Draws the main pages with example data at phone, tablet and Googlebook sizes, for the "Widget pictures" workflow. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = android.app.Application::class)
@@ -64,40 +70,60 @@ class HomeShotsTest {
         )
     }
 
+    private fun profile(id: String, filters: Int, services: Int, rules: Int, options: Int) =
+        Profile(id, id, now, filters, 0, services, rules, 0, options, emptyMap(), null, 0, locked = id == "Work")
+
+    /** As if these had been opened before: the lists show what they last had, whatever the (fake) account answers now. */
+    private fun session() = Session(ControlDApi("x", null), null).apply {
+        val more = devices + devices.map { it.copy(pk = it.pk + "2", name = it.name + " 2", ctrldVersion = "v1.5.13", clients = 4) }
+        kept["endpoints.list"] = more
+        kept["profiles.list"] = listOf(profile("Home", 8, 47, 53, 5), profile("Kids", 12, 9, 30, 4), profile("Work", 7, 32, 4, 2)) to devices
+        kept["profiles.use"] = mapOf("Home" to ActionUse(79_800, 47_000, 32_700, 100), "Kids" to ActionUse(6_300, 2_100, 4_200, 0), "Work" to ActionUse(0, 0, 0, 0))
+    }
+
     @Test
     fun draw() {
         assumeTrue(System.getenv("WIDGET_SHOTS") != null)
         val out = File("build/widget-shots/home").apply { mkdirs() }
-        listOf("phone" to (412 to 1500), "tablet" to (1000 to 800), "googlebook" to (1366 to 768)).forEach { (name, size) ->
-            listOf("night", "notnight").forEach { tone ->
-                val (w, h) = size
-                RuntimeEnvironment.setQualifiers("w${w}dp-h${h}dp-$tone-xhdpi")
-                val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-                activity.setContent {
-                    CdTheme {
-                        CompositionLocalProvider(
-                            LocalSession provides Session(ControlDApi("x", null), null), LocalSnackbar provides SnackbarHostState(), LocalWindowLayout provides WindowLayout.of(w.dp),
-                        ) {
-                            Box(Modifier.fillMaxSize().background(Palette.Bg).padding(start = if (w >= 600) RailSpace else 0.dp)) {
-                                HomePage(rememberNavController(), {}, state, showBlocked = true, refreshing = false, onRefresh = {})
+        val sizes = listOf("phone" to (412 to 1500), "tablet" to (1000 to 800), "googlebook" to (1745 to 880))
+        val pages = listOf<Pair<String, @Composable (NavHostController) -> Unit>>(
+            "home" to { nav -> HomePage(nav, {}, state, showBlocked = true, refreshing = false, onRefresh = {}) },
+            "endpoints" to { nav -> EndpointsScreen(nav) },
+            "profiles" to { nav -> if (LocalWindowLayout.current.twoPane) ProfilesTwoPane(nav) else ProfilesScreen(nav) },
+            "tabs" to { _ -> TopNavTabs(listOf(Solar.Filter, Solar.Widget, Solar.Rules, Solar.Settings), listOf("Filters", "Services", "Rules", "Options"), 0, {}, Modifier.padding(16.dp), listOf(7, 32, 4, 2)) },
+            "routines" to { nav -> RoutinesScreen(nav) },
+        )
+        Routines.add(RuntimeEnvironment.getApplication(), Routine("1", Routine.Kind.PAUSE, "Kids", "Kids", minutes = 60))
+        Routines.add(RuntimeEnvironment.getApplication(), Routine("2", Routine.Kind.SWITCH, "Work", "Strict", "tv", "Bedroom TV"))
+        Routines.add(RuntimeEnvironment.getApplication(), Routine("3", Routine.Kind.ANALYTICS))
+        sizes.forEach { (name, size) ->
+            val (w, h) = size
+            pages.forEach { (page, content) ->
+                (if (page == "home") listOf("night", "notnight") else listOf("night")).forEach { tone ->
+                    RuntimeEnvironment.setQualifiers("w${w}dp-h${h}dp-$tone-xhdpi")
+                    val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+                    activity.setContent {
+                        CdTheme {
+                            CompositionLocalProvider(LocalSession provides session(), LocalSnackbar provides SnackbarHostState(), LocalWindowLayout provides WindowLayout.of(w.dp)) {
+                                Box(Modifier.fillMaxSize().background(Palette.Bg).padding(start = if (w >= 600) RailSpace else 0.dp)) { content(rememberNavController()) }
+                                // The side nav, with the + except on Home.
+                                if (w >= 600) NavRail(
+                                    listOf(
+                                        NavItem("home", "Home", Solar.SmartHome, Solar.SmartHome), NavItem("profiles", "Profiles", Solar.Tuning, Solar.TuningSelected),
+                                        NavItem("endpoints", "Endpoints", Solar.Devices, Solar.DevicesSelected), NavItem("analytics", "Analytics", Solar.Insights, Solar.InsightsSelected),
+                                    ),
+                                    page, if (page == "home") null else NavFab("x", Solar.Add, "New") {}, remember { dev.chrisbanes.haze.HazeState() },
+                                ) {}
                             }
-                            // The side nav; with the + (as on Profiles) in light, without it (as here) in dark.
-                            if (w >= 600) NavRail(
-                                listOf(
-                                    NavItem("home", "Home", Solar.SmartHome, Solar.SmartHome), NavItem("profiles", "Profiles", Solar.Tuning, Solar.TuningSelected),
-                                    NavItem("endpoints", "Endpoints", Solar.Devices, Solar.DevicesSelected), NavItem("analytics", "Analytics", Solar.Insights, Solar.InsightsSelected),
-                                ),
-                                "home", if (tone == "night") null else NavFab("x", Solar.Add, "New") {}, androidx.compose.runtime.remember { dev.chrisbanes.haze.HazeState() },
-                            ) {}
                         }
                     }
+                    // Icons come in from the background.
+                    repeat(4) { shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS); Thread.sleep(80) }
+                    val view = activity.window.decorView
+                    val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                    view.draw(Canvas(bmp))
+                    File(out, "$name-$page${if (tone == "night") "" else "-light"}.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 }
-                // Icons come in from the background.
-                repeat(6) { shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS); Thread.sleep(200) }
-                val view = activity.window.decorView
-                val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-                view.draw(Canvas(bmp))
-                File(out, "$name-${if (tone == "night") "dark" else "light"}.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
         }
     }

@@ -12,10 +12,11 @@
   - **Latency:** how fast Control D answers here, over the last day
   - **Daily digest:** yesterday in a few plain sentences, written by simple rules on your phone
 - **A new look for the stats widget (beta):** a bar split into blocked, bypassed and redirected, times under the chart, and a large size with every count and share. **Wallpaper colours** (Android 12 and newer) tint any widget to match your phone. Widgets you already placed keep their settings.
+- **Routine shortcuts:** make actions like "Pause Kids for 1 h" or "Bedroom TV to Strict" in Preferences, and run them from Samsung's Modes and Routines, your home screen or an automation app
 - **Lotteries filter:** Control D's new filter has its own ticket icon. Most lottery sites moved there from Gambling, so if you block Gambling but not Lotteries, the Gambling card now says so and lets you turn Lotteries on.
 
 ### Improved
-- **Tablets, Googlebook and Chromebook:** Home uses two or three columns, blocked sites have a right-click menu (or long press), Ctrl+R refreshes and Ctrl+F jumps to the site check
+- **Tablets, Googlebook and Chromebook:** Home uses two or three columns, endpoints sit side by side, profile tabs show their names, blocked sites have a right-click menu (or long press), Ctrl+R refreshes and Ctrl+F jumps to the site check
 - **Phones stay in portrait.** Tablets, unfolded foldables and bigger screens still turn and resize freely
 - **Service icons** stay up to date (each one is checked again after a week), follow the dashboard's colours so black logos no longer vanish on dark, and 23 services without a Control D icon now have one
 - **Smoother charts:** Analytics and the activity widget draw soft curves instead of sharp spikes, and Analytics has a faint fill under each line. The numbers are the same.

@@ -147,7 +147,7 @@ private fun FiltersTab(pid: String) {
     Column {
         SlideSelector(
             listOf(SlideOption("Native", Solar.Shield), SlideOption("3rd party", Solar.PlugCircle)),
-            if (external) 1 else 0, { external = it == 1 }, Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            if (external) 1 else 0, { external = it == 1 }, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 480.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         )
         if (external) ExternalFilters(pid) else NativeFilters(pid)
     }
@@ -213,7 +213,8 @@ private fun NativeFilters(pid: String) {
 
     LoaderBox(loader) { filters ->
         LazyVerticalGrid(
-            GridCells.Adaptive(160.dp),
+            // Wide enough for the longer names on a big window.
+            GridCells.Adaptive(if (LocalWindowLayout.current.twoPane) 200.dp else 160.dp),
             contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

@@ -159,5 +159,23 @@
         </receiver>
         <!-- When a pause ends, and Resume in its notification. -->
         <receiver android:name=".widget.PauseEventReceiver" android:exported="false" />
+        <!-- App shortcuts for Samsung's Modes and Routines, launchers and automation apps (Preferences, Routine shortcuts). -->
+        <activity
+            android:name=".routine.RunRoutineActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:excludeFromRecents="true"
+            android:taskAffinity="" />
+        <activity
+            android:name=".routine.PickRoutineActivity"
+            android:exported="true"
+            android:label="@string/routine_label"
+            android:theme="@style/Theme.CDManager.Share"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

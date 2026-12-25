@@ -67,7 +67,7 @@ fun EndpointsScreen(nav: NavHostController) {
     val session = LocalSession.current
     val runner = rememberRunner()
     val ctx = LocalContext.current
-    val loader = rememberLoader { session.devicesWithActivity(regionOverride(ctx)) }
+    val loader = rememberKeptLoader("endpoints.list") { session.devicesWithActivity(regionOverride(ctx)) }
     LiveRefresh(loader)
     // Which endpoint is this phone: work it out once the list first loads, not on every live refresh.
     val loaded = loader.data != null
@@ -95,50 +95,64 @@ fun EndpointsScreen(nav: NavHostController) {
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
         LoaderBox(loader, Modifier.padding(pad), isScrolled = { listState.isScrolledDown() }) { devices ->
             val list = devices.filter { q.isBlank() || it.name.contains(q, true) || it.profile?.name?.contains(q, true) == true }
-            LazyColumn(state = listState, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp + LocalBottomBarSpace.current), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (list.isEmpty()) item { EmptyState(Solar.Devices, "No endpoints") }
-                items(list, key = { it.pk }) { d ->
-                    val isCurrent = d.pk == current.data
-                    CdCard(
-                        Modifier.fillMaxWidth().then(
-                            // Same highlight as the profile card used by this device.
-                            if (isCurrent) Modifier.border(1.5.dp, Palette.Teal, CdShape) else Modifier
-                        ),
-                        // Tapping the card is read-only (resolvers); editing is the pencil icon.
-                        onClick = { nav.navigate("resolvers/${d.pk}") },
-                    ) {
-                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            DeviceIconWithActivity(d)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(d.name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                    // Card tap opens Resolvers; editing is this small icon, so the card stays calm.
-                                    IconButton(onClick = { nav.navigate("endpoint/${d.pk}") }, modifier = Modifier.size(32.dp)) {
-                                        Icon(Solar.Edit, "Edit endpoint", tint = Palette.Muted, modifier = Modifier.size(20.dp))
-                                    }
-                                }
-                                Text(
-                                    listOfNotNull(d.profile?.name, d.profile2?.name).joinToString(" + ").ifBlank { "No profile" },
-                                    style = MaterialTheme.typography.bodySmall, color = Palette.Muted,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (d.pk == current.data) Pill("This device", Palette.Teal)
-                                    if (d.notConfigured) Pill("Not configured", Palette.Muted)
-                                    else if (d.status != 1) Pill(statusLabels[d.status] ?: "Status ${d.status}", statusColor(d.status))
-                                    Pill("Analytics: ${analyticsLabels.firstOrNull { it.first == d.stats }?.second ?: d.stats}", Palette.Muted)
-                                    if (d.restricted) Pill("Restricted", Palette.Orange)
-                                    d.ctrldVersion?.let { Pill("ctrld $it", Palette.Muted) }
-                                    FeatureBadge(d)
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                // Dashboard-style counters; both open the Clients & IPs screen.
-                                AccessChip(d.clients, d.ipCount) { nav.navigate("access/${d.pk}") }
-                            }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                // Side by side where there's room; a row's cards share the tallest one's height.
+                val across = (maxWidth / 370.dp).toInt().coerceIn(1, 5)
+                LazyColumn(state = listState, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp + LocalBottomBarSpace.current), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (list.isEmpty()) item { EmptyState(Solar.Devices, "No endpoints") }
+                    items(list.chunked(across), key = { row -> row.first().pk }) { row ->
+                        if (across == 1) EndpointCard(nav, row[0], current.data)
+                        else Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { EndpointCard(nav, it, current.data, Modifier.weight(1f).fillMaxHeight()) }
+                            repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EndpointCard(nav: NavHostController, d: Device, currentId: String?, modifier: Modifier = Modifier) {
+    val isCurrent = d.pk == currentId
+    CdCard(
+        modifier.fillMaxWidth().then(
+            // Same highlight as the profile card used by this device.
+            if (isCurrent) Modifier.border(1.5.dp, Palette.Teal, CdShape) else Modifier
+        ),
+        // Tapping the card is read-only (resolvers); editing is the pencil icon.
+        onClick = { nav.navigate("resolvers/${d.pk}") },
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            DeviceIconWithActivity(d)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(d.name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    // Card tap opens Resolvers; editing is this small icon, so the card stays calm.
+                    IconButton(onClick = { nav.navigate("endpoint/${d.pk}") }, modifier = Modifier.size(32.dp)) {
+                        Icon(Solar.Edit, "Edit endpoint", tint = Palette.Muted, modifier = Modifier.size(20.dp))
+                    }
+                }
+                Text(
+                    listOfNotNull(d.profile?.name, d.profile2?.name).joinToString(" + ").ifBlank { "No profile" },
+                    style = MaterialTheme.typography.bodySmall, color = Palette.Muted,
+                )
+                Spacer(Modifier.height(4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (d.pk == currentId) Pill("This device", Palette.Teal)
+                    if (d.notConfigured) Pill("Not configured", Palette.Muted)
+                    else if (d.status != 1) Pill(statusLabels[d.status] ?: "Status ${d.status}", statusColor(d.status))
+                    Pill("Analytics: ${analyticsLabels.firstOrNull { it.first == d.stats }?.second ?: d.stats}", Palette.Muted)
+                    if (d.restricted) Pill("Restricted", Palette.Orange)
+                    d.ctrldVersion?.let { Pill("ctrld $it", Palette.Muted) }
+                    FeatureBadge(d)
+                }
+                Spacer(Modifier.height(8.dp))
+                // Dashboard-style counters; both open the Clients & IPs screen.
+                AccessChip(d.clients, d.ipCount) { nav.navigate("access/${d.pk}") }
             }
         }
     }

@@ -35,17 +35,18 @@ internal object LatencyLog {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("dnsotg_latency", Context.MODE_PRIVATE)
 
     @Synchronized
-    fun record(ctx: Context, ms: Int, nowSec: Long = System.currentTimeMillis() / 1000) {
-        prefs(ctx).edit().putString("log", encode(add(decode(prefs(ctx).getString("log", null)), nowSec, ms))).apply()
+    fun record(ctx: Context, ms: Int, always: Boolean = false, nowSec: Long = System.currentTimeMillis() / 1000) {
+        prefs(ctx).edit().putString("log", encode(add(decode(prefs(ctx).getString("log", null)), nowSec, ms, always))).apply()
     }
 
     fun read(ctx: Context): List<Pair<Long, Int>> = decode(prefs(ctx).getString("log", null))
 
-    fun add(log: List<Pair<Long, Int>>, nowSec: Long, ms: Int): List<Pair<Long, Int>> {
+    /** [always] keeps it beside one from the last few minutes, for the first readings on a new device. */
+    fun add(log: List<Pair<Long, Int>>, nowSec: Long, ms: Int, always: Boolean = false): List<Pair<Long, Int>> {
         // Future times are from before a clock change.
         val kept = log.filter { it.first in (nowSec - DAY_SEC)..nowSec }
         val last = kept.lastOrNull()
-        return (if (last != null && nowSec - last.first < EVERY_SEC && kept.size > 1) kept.dropLast(1) + (last.first to ms) else kept + (nowSec to ms))
+        return (if (!always && last != null && nowSec - last.first < EVERY_SEC && kept.size > 1) kept.dropLast(1) + (last.first to ms) else kept + (nowSec to ms))
     }
 
     fun encode(log: List<Pair<Long, Int>>) = log.joinToString(",") { "${it.first}:${it.second}" }
@@ -56,7 +57,7 @@ internal object LatencyLog {
 }
 
 /** For Home, which checks the same thing. */
-internal fun recordLatency(ctx: Context, ms: Int) = LatencyLog.record(ctx, ms)
+internal fun recordLatency(ctx: Context, ms: Int, always: Boolean = false) = LatencyLog.record(ctx, ms, always)
 
 internal fun latencyReadings(ctx: Context) = LatencyLog.read(ctx)
 

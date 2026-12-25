@@ -133,7 +133,7 @@ fun ProfilesTwoPane(nav: NavHostController) {
     val current = DetailPane(selected, pane.open, pane.close, closed)
     CompositionLocalProvider(LocalDetailPane provides current) {
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(380.dp).fillMaxHeight()) { ProfilesScreen(nav) }
+            Box(Modifier.width(if (LocalWindowLayout.current.threeColumns) 420.dp else 380.dp).fillMaxHeight()) { ProfilesScreen(nav) }
             Box(Modifier.width(1.dp).fillMaxHeight().background(Palette.Outline.copy(alpha = 0.6f)))
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 val id = selected

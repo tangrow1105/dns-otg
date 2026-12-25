@@ -100,7 +100,16 @@ fun HomeScreen(nav: NavHostController, openTab: (String) -> Unit) {
     val loading = loaders.any { it.loading }
     LaunchedEffect(loading) { if (!loading) pulled = false }
     // The latency widget's readings; read again with each new one.
-    val latency = remember(link.data) { com.controldmanager.app.widget.latencyReadings(ctx) }
+    var readings by remember { mutableIntStateOf(0) }
+    // On a new device there'd be no line for half an hour, so the first few readings are taken one after another.
+    LaunchedEffect(link.data?.resolver) {
+        if (link.data?.resolver == null) return@LaunchedEffect
+        repeat((5 - com.controldmanager.app.widget.latencyReadings(ctx).size).coerceAtLeast(0)) {
+            kotlinx.coroutines.delay(1_100)
+            runCatching { latencyNow() }.getOrNull()?.let { com.controldmanager.app.widget.recordLatency(ctx, it, always = true); readings++ }
+        }
+    }
+    val latency = remember(link.data, readings) { com.controldmanager.app.widget.latencyReadings(ctx) }
     val refresh = { pulled = true; loaders.forEach { it.reload() } }
     RefreshShortcut(refresh)
 
@@ -160,7 +169,11 @@ internal fun HomePage(nav: NavHostController, openTab: (String) -> Unit, h: Home
                 val usage: @Composable () -> Unit = { DayCard(h.day, h.dayError, list) }
                 val tiles: @Composable () -> Unit = { EndpointTiles(nav, list, h.devicesError) { openTab("endpoints") } }
                 val check: @Composable () -> Unit = { SiteCheckCard(nav, endpoint ?: list?.firstOrNull { !it.resolvers?.uid.isNullOrBlank() }) }
-                val recent: @Composable () -> Unit = { if (showBlocked) BlockedCard(h.blocked, list) }
+                val recent: @Composable () -> Unit = { if (showBlocked) {
+                    // As many as fill a tall window beside the other columns; five elsewhere.
+                    val room = if (LocalWindowLayout.current.threeColumns) ((androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 220) / 61).coerceIn(5, 12) else 5
+                    BlockedCard(h.blocked?.take(room), list)
+                } }
 
                 Box(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp), contentAlignment = Alignment.TopCenter) {
                     val bottom = 16.dp + LocalBottomBarSpace.current
@@ -172,7 +185,7 @@ internal fun HomePage(nav: NavHostController, openTab: (String) -> Unit, h: Home
                         else -> emptyList()
                     }
                     if (columns.isNotEmpty()) Row(
-                        Modifier.widthIn(max = if (columns.size == 3) 1500.dp else 1200.dp).padding(top = 4.dp, bottom = bottom), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        Modifier.widthIn(max = if (columns.size == 3) 2000.dp else 1200.dp).align(Alignment.TopStart).padding(top = 4.dp, bottom = bottom), horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         columns.forEach { cards -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) { cards.forEach { it() } } }
                     } else Column(
@@ -223,7 +236,7 @@ internal fun biggestChange(trend: List<TrendItem>): EndpointChange? = trend
 /** The latest blocked sites, each once per endpoint, so one busy app can't fill the list. */
 private suspend fun loadBlocked(session: Session): List<BlockedSite> {
     val log = session.api.activityLog(session.analyticsRegion(null), TimeRange("24h", DAY_SEC), 0, LogQuery(action = Do.BLOCK))
-    return log.filter { it.domain.isNotBlank() }.distinctBy { it.domain to it.endpointId }.take(5).map { e ->
+    return log.filter { it.domain.isNotBlank() }.distinctBy { it.domain to it.endpointId }.take(12).map { e ->
         val source = when (e.trigger) { "service" -> "svc"; "custom" -> "rules"; else -> e.trigger }
         val (icon, reason) = verdictReason(session, DomainVerdict(source, "0", e.triggerValue, null, null))
         BlockedSite(

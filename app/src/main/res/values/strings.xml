@@ -21,4 +21,5 @@
     <string name="widget_endpoints_description">Beta: which endpoints are active</string>
     <string name="widget_digest_label">DNS OTG daily digest</string>
     <string name="widget_digest_description">Beta: yesterday in a few plain sentences</string>
+    <string name="routine_label">DNS OTG action</string>
 </resources>

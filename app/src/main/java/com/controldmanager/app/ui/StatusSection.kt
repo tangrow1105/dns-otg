@@ -39,6 +39,9 @@ private fun getBody(url: String): JSONObject? = runCatching {
     }
 }.getOrNull()
 
+/** Only the latency, for a few quick readings in a row. */
+internal suspend fun latencyNow(): Int? = withContext(Dispatchers.IO) { getBody("https://dns-latency.controld.com/info")?.optString("rtt")?.toIntOrNull() }
+
 /** The same checks the status page runs; the random subdomain forces a fresh DNS lookup. */
 internal suspend fun loadStatus(): Status = withContext(Dispatchers.IO) {
     coroutineScope {
