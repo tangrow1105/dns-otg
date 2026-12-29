@@ -9,7 +9,7 @@
   - **Top domains:** the domains blocked most (or bypassed, or redirected)
   - **Endpoints:** which ones are active and which went quiet
   - **Categories:** what kinds of sites your devices talk to
-  - **Latency:** how fast Control D answers here, over the last day
+  - **Latency:** how fast Control D answers here, with your latest checks
   - **Daily digest:** yesterday in a few plain sentences, written by simple rules on your phone
 - **A new look for the stats widget (beta):** a bar split into blocked, bypassed and redirected, times under the chart, and a large size with every count and share. **Wallpaper colours** (Android 12 and newer) tint any widget to match your phone. Widgets you already placed keep their settings.
 - **Routine shortcuts:** make actions like "Pause Kids for 1 h" or "Bedroom TV to Strict" in Preferences, and run them from Samsung's Modes and Routines, your home screen or an automation app
